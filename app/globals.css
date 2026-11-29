@@ -5,11 +5,20 @@
   --muted: #637369;
   --line: #e0e6dc;
   --page: #f6f8f3;
+  --app-safe-top: env(safe-area-inset-top, 0px);
+  --app-safe-bottom: env(safe-area-inset-bottom, 0px);
+  scroll-padding-top: var(--app-safe-top);
+  scroll-padding-bottom: var(--app-safe-bottom);
   font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   font-size: 12px;
   line-height: 1.45;
   color: var(--ink);
   background: var(--page);
+}
+:root[data-android-app] {
+  /* Some installed Android views paint behind the bars with zero CSS insets. */
+  --app-safe-top: max(36px, env(safe-area-inset-top, 0px));
+  --app-safe-bottom: max(28px, env(safe-area-inset-bottom, 0px));
 }
 h1,
 h2,
@@ -29,6 +38,25 @@ code {
 }
 body {
   margin: 0;
+  padding-top: var(--app-safe-top);
+}
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  inset-inline: 0;
+  z-index: 7;
+  pointer-events: none;
+}
+body::before {
+  top: 0;
+  height: var(--app-safe-top);
+  background: var(--forest);
+}
+body::after {
+  bottom: 0;
+  height: var(--app-safe-bottom);
+  background: #fff;
 }
 button,
 input,
@@ -120,7 +148,7 @@ nav i {
 main {
   max-width: 1280px;
   margin: auto;
-  padding: 35px 48px 20px;
+  padding: 35px 48px calc(20px + var(--app-safe-bottom));
 }
 .page-head,
 .row,
@@ -1238,7 +1266,7 @@ footer {
 
 @media (max-width: 700px) {
   :root {
-    --mobile-nav-height: calc(58px + env(safe-area-inset-bottom));
+    --mobile-nav-height: calc(58px + var(--app-safe-bottom));
     scroll-padding-bottom: var(--mobile-nav-height);
   }
   .phone-label {
@@ -1252,7 +1280,7 @@ footer {
     justify-content: space-between;
     gap: 8px;
     min-height: 52px;
-    padding: calc(4px + env(safe-area-inset-top))
+    padding: 4px
       max(12px, env(safe-area-inset-right))
       4px max(12px, env(safe-area-inset-left));
   }
@@ -1279,11 +1307,11 @@ footer {
   .headwrap nav {
     position: fixed;
     z-index: 4;
-    inset: auto 0 0;
+    inset: auto 0 var(--app-safe-bottom);
     width: auto;
     gap: 4px;
     padding: 5px max(12px, env(safe-area-inset-right))
-      calc(5px + env(safe-area-inset-bottom))
+      5px
       max(12px, env(safe-area-inset-left));
     border-top: 1px solid var(--line);
     background: #fff;
@@ -1456,9 +1484,9 @@ footer {
     bottom: calc(6px + var(--mobile-nav-height));
   }
   dialog {
-    --dialog-top: max(12px, env(safe-area-inset-top));
+    --dialog-top: calc(12px + var(--app-safe-top));
     --dialog-right: max(10px, env(safe-area-inset-right));
-    --dialog-bottom: max(12px, env(safe-area-inset-bottom));
+    --dialog-bottom: calc(12px + var(--app-safe-bottom));
     --dialog-left: max(10px, env(safe-area-inset-left));
     inset: var(--dialog-top) var(--dialog-right) var(--dialog-bottom) var(--dialog-left);
     width: min(490px, calc(100% - var(--dialog-left) - var(--dialog-right)));
@@ -1734,7 +1762,7 @@ footer {
 .reminder-popup {
   position: fixed;
   z-index: 6;
-  inset: max(12px, env(safe-area-inset-top)) 12px auto auto;
+  inset: calc(12px + var(--app-safe-top)) 12px auto auto;
   width: min(360px, calc(100% - 24px));
   display: flex;
   align-items: center;
