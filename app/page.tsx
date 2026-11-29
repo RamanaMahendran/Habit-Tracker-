@@ -84,7 +84,7 @@ import { CheckInFeed } from "@/components/check-in-feed";
 import { JournalAccess } from "@/components/journal-access";
 import { journalFetch, onJournalSwitch } from "@/lib/journal-key";
 import { useAndroidBridge, useAndroidReminderSync } from "@/lib/android-bridge";
-import { WalkingPerformance, isWalkingHabit } from "@/components/walking-performance";
+import { isWalkingHabit } from "@/components/walking-performance";
 
 const tabs: { name: string; icon: LucideIcon }[] = [
   { name: "Planner", icon: CalendarDays },
@@ -661,7 +661,6 @@ export default function App() {
     [dashboardPeriod, setDashboardPeriod] = useState<ProgressPeriod>("Day"),
     [area, setArea] = useState<ProductivityArea | "All">("All"),
     [activityHabit, setActivityHabit] = useState(""),
-    [healthOpen, setHealthOpen] = useState(false),
     [period, setPeriod] = useState("dashboard"),
     [limit, setLimit] = useState(50),
     [exporting, setExporting] = useState(false);
@@ -1628,21 +1627,6 @@ export default function App() {
         {tab === "Knowledge Book" && <KnowledgeBook habits={journal.current} />}
         {tab === "Analytics" && (
           <>
-            <details
-              className="card health-connect"
-              open={healthOpen}
-              onToggle={(event) => setHealthOpen(event.currentTarget.open)}
-            >
-              <summary>Health Connect</summary>
-              {healthOpen && (
-                <WalkingPerformance
-                  android={android}
-                  start={bounds.start}
-                  end={bounds.end}
-                  period={dashboardPeriod}
-                />
-              )}
-            </details>
             <div
               className="productivity-areas"
               role="group"
@@ -1683,10 +1667,7 @@ export default function App() {
                 <select
                   value={activityHabit}
                   onChange={(event) => {
-                    const id = event.target.value;
-                    const habit = journal.current.find((entry) => entry.id === id);
-                    setActivityHabit(id);
-                    if (habit && isWalkingHabit(habit.title)) setHealthOpen(true);
+                    setActivityHabit(event.target.value);
                     setArea("All");
                     setLimit(50);
                   }}
@@ -1711,6 +1692,10 @@ export default function App() {
               onDay={changeDashboardDay}
               rows={dashboardRows}
               now={now}
+              android={android}
+              walkingSelected={journal.current.some(
+                (habit) => habit.id === activityHabit && isWalkingHabit(habit.title),
+              )}
             />
             <div className="analyticshead">
               <label>

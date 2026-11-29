@@ -20,7 +20,7 @@ The journal records plan versions and check-ins without automatic expiry. Analyt
 
 In **Analytics**, select a habit and select **Day**, **1 month**, or another period. The progress dashboard and matching activity log show check-ins for that habit.
 
-Download the Android app from **App updates** on Android 14 or newer. Use **Journal access** with the recovery code from your existing app to open the same journal. Select a walking habit in Analytics, then tap **Connect Health Connect**. Distance and active calories come from recorded walking workouts and their associated measurements. Your fitness app needs to sync those records to Health Connect. Activity measurements stay on the phone and are separate from the cloud journal.
+Download the Android app from **App updates** on Android 14 or newer. Use **Journal access** with the recovery code from your existing app to open the same journal. Open **Analytics → Day** and tap **Connect Health Connect** under a completed walking check-in. Distance and active calories show the total for recorded walking workouts on that date. Select the walking habit and a longer dashboard period to see totals for days with a completed check-in. Your fitness app needs to sync the workout and associated measurements to Health Connect. Activity measurements stay on the phone.
 
 In **Check-ins → Reminder sound**, enable Android alerts and allow **Alarms & reminders** for on-time delivery. Android uses the last synced schedule, updates it after habit changes while the app is open, and plays the bundled retro tone with vibration. The app stores up to 30 days of upcoming times on the phone. Reopen the Android app to sync changes made on another device.
 

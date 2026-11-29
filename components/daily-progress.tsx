@@ -18,7 +18,12 @@ import {
   type Row,
 } from "@/lib/habits";
 import { minutes } from "@/lib/interval";
-import { timeBand } from "@/lib/categories";
+import { categories, timeBand } from "@/lib/categories";
+import type { AndroidBridge } from "@/lib/android-bridge";
+import {
+  isWalkingHabit,
+  WalkingPerformance,
+} from "@/components/walking-performance";
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -126,6 +131,95 @@ export function timingNote(r: Row) {
         " reminder")
   );
 }
+
+function DailyCheckIns({
+  rows,
+  now,
+  today,
+  android,
+}: {
+  rows: Row[];
+  now: Date;
+  today: string;
+  android?: AndroidBridge;
+}) {
+  const grouped = new Map<string, Row[]>();
+  for (const row of rows) {
+    const group = grouped.get(row.category);
+    if (group) group.push(row);
+    else grouped.set(row.category, [row]);
+  }
+  const categoryOrder = new Set<string>([...categories, ...grouped.keys()]);
+  // The phone returns totals for a day. Show them once even if several walks
+  // were checked off, so the same distance and calories aren't counted twice.
+  const walkingByDay = new Map<string, Row>();
+  for (const row of rows) {
+    if (
+      row.status === "Done" &&
+      isWalkingHabit(row.title) &&
+      !walkingByDay.has(row.day)
+    ) {
+      walkingByDay.set(row.day, row);
+    }
+  }
+  return (
+    <div className="day-categories">
+      {[...categoryOrder].map((category) => {
+        const checkIns = grouped.get(category);
+        if (!checkIns) return null;
+        const completed = checkIns.filter((row) => row.status === "Done").length;
+        return (
+          <section className="day-category" key={category}>
+            <div className="day-category-heading">
+              <h3>{category}</h3>
+              <span>
+                {completed} / {checkIns.length} completed
+              </span>
+            </div>
+            <ol className="day-timeline">
+              {checkIns.map((row) => {
+                const status = progressStatus(row, now, today);
+                return (
+                  <li key={`${row.id}|${row.day}|${row.slot}`}>
+                    <time>{displayTime(row.time)}</time>
+                    <div>
+                      <strong>{row.title}</strong>
+                      {row.reviewPreviousDay && (
+                        <small>
+                          Check-in{" "}
+                          {displayDay(reminderDay(row), {
+                            month: "short",
+                            day: "numeric",
+                          })}
+                        </small>
+                      )}
+                      {row.status === "Done" && row.actualTime && (
+                        <small>{timingNote(row)}</small>
+                      )}
+                    </div>
+                    <span className={"pill " + status.toLowerCase()}>
+                      {checkInLabel(row, status)}
+                    </span>
+                    {walkingByDay.get(row.day) === row && (
+                      <WalkingPerformance
+                        key={row.day}
+                        android={android}
+                        start={row.day}
+                        end={row.day}
+                        period="Day"
+                      />
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
 export function ProgressDashboard({
   period,
   onPeriod,
@@ -135,6 +229,8 @@ export function ProgressDashboard({
   onDay,
   rows,
   now,
+  android,
+  walkingSelected = false,
 }: {
   period: ProgressPeriod;
   onPeriod: (p: ProgressPeriod) => void;
@@ -144,6 +240,8 @@ export function ProgressDashboard({
   onDay: (d: string) => void;
   rows: Row[];
   now: Date;
+  android?: AndroidBridge;
+  walkingSelected?: boolean;
 }) {
   const scheduled = useMemo(() => rows.filter((r) => !r.outsideDay), [rows]);
   const trend = useMemo(
@@ -151,6 +249,17 @@ export function ProgressDashboard({
     [start, end, period, scheduled],
   );
   const done = scheduled.filter((r) => r.status === "Done").length;
+  const walkingDays = useMemo(
+    () =>
+      walkingSelected
+        ? new Set(
+            scheduled
+              .filter((row) => row.status === "Done")
+              .map((row) => row.day),
+          )
+        : undefined,
+    [scheduled, walkingSelected],
+  );
   const dayTab = useRef<HTMLButtonElement>(null);
   const monthPicker = period === "1 month" || period === "12 months";
   const showCalendar = period === "1 week" || period === "1 month";
@@ -162,14 +271,16 @@ export function ProgressDashboard({
     onPeriod(p);
   };
   return (
-    <section className="card day-dashboard" aria-label="Progress by time">
+    <section className="card day-dashboard" aria-labelledby="progress-heading">
       <div className="row day-heading">
         <div>
           <span className="eyebrow">
             <CalendarDays size={15} />
             {period === "Day" ? "Daily dashboard" : "Progress dashboard"}
           </span>
-          <h2>Progress by time</h2>
+          <h2 id="progress-heading">
+            {period === "Day" ? "Progress by category" : "Progress by time"}
+          </h2>
         </div>
         <label>
           {period === "Day"
@@ -254,22 +365,24 @@ export function ProgressDashboard({
             value={done}
             max={scheduled.length}
           />
-          <div className="band-grid">
-            {["Morning", "Afternoon", "Evening", "Night", "Anytime"].map(
-              (b) => {
-                const slots = scheduled.filter((r) => timeBand(r.time) === b);
-                return slots.length ? (
-                  <div key={b}>
-                    <small>{b}</small>
-                    <strong>
-                      {slots.filter((r) => r.status === "Done").length} /{" "}
-                      {slots.length}
-                    </strong>
-                  </div>
-                ) : null;
-              },
-            )}
-          </div>
+          {period !== "Day" && (
+            <div className="band-grid">
+              {["Morning", "Afternoon", "Evening", "Night", "Anytime"].map(
+                (b) => {
+                  const slots = scheduled.filter((r) => timeBand(r.time) === b);
+                  return slots.length ? (
+                    <div key={b}>
+                      <small>{b}</small>
+                      <strong>
+                        {slots.filter((r) => r.status === "Done").length} /{" "}
+                        {slots.length}
+                      </strong>
+                    </div>
+                  ) : null;
+                },
+              )}
+            </div>
+          )}
           {period === "12 months" && (
             <div className="period-trend">
               <h3>Monthly completion</h3>
@@ -308,34 +421,12 @@ export function ProgressDashboard({
             </div>
           )}
           {period === "Day" && (
-            <ol className="day-timeline">
-              {scheduled.map((r) => {
-                const status = progressStatus(r, now, today);
-                return (
-                  <li key={r.id + r.slot}>
-                    <time>{displayTime(r.time)}</time>
-                    <div>
-                      <strong>{r.title}</strong>
-                      {r.reviewPreviousDay && (
-                        <small>
-                          Check-in{" "}
-                          {displayDay(reminderDay(r), {
-                            month: "short",
-                            day: "numeric",
-                          })}
-                        </small>
-                      )}
-                      {r.status === "Done" && r.actualTime && (
-                        <small>{timingNote(r)}</small>
-                      )}
-                    </div>
-                    <span className={"pill " + status.toLowerCase()}>
-                      {checkInLabel(r, status)}
-                    </span>
-                  </li>
-                );
-              })}
-            </ol>
+            <DailyCheckIns
+              rows={scheduled}
+              now={now}
+              today={today}
+              android={android}
+            />
           )}
         </>
       ) : !showCalendar ? (
@@ -354,6 +445,16 @@ export function ProgressDashboard({
             onPeriod("Day");
             requestAnimationFrame(() => dayTab.current?.focus());
           }}
+        />
+      )}
+      {period !== "Day" && walkingDays && walkingDays.size > 0 && (
+        <WalkingPerformance
+          key={`${start}|${end}`}
+          android={android}
+          start={start}
+          end={end}
+          period={period}
+          completedDays={walkingDays}
         />
       )}
     </section>

@@ -36,11 +36,13 @@ export function WalkingPerformance({
   start,
   end,
   period,
+  completedDays,
 }: {
   android?: AndroidBridge;
   start: string;
   end: string;
   period: ProgressPeriod;
+  completedDays?: ReadonlySet<string>;
 }) {
   const [report, setReport] = useState<WalkingReport>();
   const [busy, setBusy] = useState(false);
@@ -75,16 +77,22 @@ export function WalkingPerformance({
     void read(false);
     return () => { sequence.current++; };
   }, [read]);
+  const daily = period === "Day";
   const monthly = period === "12 months";
-  const rows = useMemo(() => groupDays(report?.days ?? [], monthly), [report, monthly]);
-  const total = useMemo(() => groupDays(
-    (report?.days ?? []).map((day) => ({ ...day, date: start })),
-    false,
-  )[0], [report, start]);
+  const days = useMemo(
+    () => (report?.days ?? []).filter((day) => !completedDays || completedDays.has(day.date)),
+    [report, completedDays],
+  );
+  const rows = useMemo(() => groupDays(days, monthly), [days, monthly]);
+  const total = useMemo(
+    () => groupDays(days.map((day) => ({ ...day, date: start })), false)[0],
+    [days, start],
+  );
+  const measurements = total?.meters != null || total?.kcal != null;
   return (
-    <section className="walking-performance" aria-label="Walking performance">
+    <section className="walking-performance" aria-label="Walking activity from Health Connect">
       <div className="row walking-heading">
-        <h2>Walking performance</h2>
+        <strong>{daily ? "Walking totals for this date" : "Walking totals on completed days"}</strong>
         {android && (
           <button
             className="secondary"
@@ -95,30 +103,30 @@ export function WalkingPerformance({
           </button>
         )}
       </div>
-      {android && (
-        <p className="walking-period">
-          {displayDay(start, { day: "numeric", month: "short", year: "numeric" })}
-          {end !== start && " – " + displayDay(end, { day: "numeric", month: "short", year: "numeric" })}
-        </p>
-      )}
       {!android ? (
-        <p>
-          Open the installed Habit Grove Android app to connect and see walking
-          distance and active calories.{" "}
-          <a href="/android/habit-grove.apk" download>Download the Android app</a>
-        </p>
+        <small>Open the Habit Grove Android app to see distance and active calories.</small>
       ) : busy ? (
         <p role="status">Reading walking workouts…</p>
       ) : error ? (
         <p role="status">{error}</p>
       ) : report?.access === "connected" ? (
         <>
-          <div className="band-grid walking-totals">
-            <div><small>Distance</small><strong>{metric(total?.meters ?? null, 1000, 2)} km</strong></div>
-            <div><small>Active calories</small><strong>{metric(total?.kcal ?? null, 1, 0)} kcal</strong></div>
-          </div>
+          {measurements && (
+            <dl className="walking-totals">
+              <div>
+                <dt>Distance</dt>
+                <dd>{total?.meters == null ? "—" : metric(total.meters, 1000, 2) + " km"}</dd>
+              </div>
+              <div>
+                <dt>Active calories</dt>
+                <dd>{total?.kcal == null ? "—" : metric(total.kcal, 1, 0) + " kcal"}</dd>
+              </div>
+            </dl>
+          )}
           {report.historyLimited && <p>Older dates require Health Connect history access.</p>}
-          {rows.length ? (
+          {!measurements ? (
+            !report.historyLimited && <small>No walking measurements found. Check that your fitness app synced this workout to Health Connect.</small>
+          ) : !daily && (
             <div className="scrolltable">
               <table>
                 <thead><tr><th>{monthly ? "Month" : "Date"}</th><th>Distance (km)</th><th>Active calories (kcal)</th></tr></thead>
@@ -133,10 +141,10 @@ export function WalkingPerformance({
                 </tbody>
               </table>
             </div>
-          ) : <p>No recorded walking workouts in this period. Sync your fitness app with Health Connect.</p>}
+          )}
         </>
       ) : (
-        <p>Allow read access to walking workouts, distance and active calories. The measurements stay on this device.</p>
+        <small>Allow read access to walking workouts, distance and active calories. The measurements stay on this device.</small>
       )}
     </section>
   );

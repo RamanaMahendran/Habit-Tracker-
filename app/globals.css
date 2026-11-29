@@ -519,32 +519,33 @@ h3 {
 .activity-filter select {
   max-width: min(75vw, 28rem);
 }
-.card.health-connect {
-  margin-bottom: 14px;
-  padding: 0 14px;
-}
-.health-connect summary {
-  min-height: 44px;
-  padding: 12px 0;
-  color: var(--forest);
-  font-weight: 650;
-  cursor: pointer;
-}
 .walking-performance {
-  padding: 4px 0 14px;
+  grid-column: 2 / -1;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f1f5ed;
 }
-.walking-heading h2 {
-  margin: 0;
+.day-dashboard > .walking-performance {
+  margin-top: 14px;
 }
-.walking-period {
-  margin-top: 4px;
+.walking-performance small,
+.walking-totals dt {
   color: var(--muted);
 }
 .walking-performance table {
   min-width: 0;
 }
 .walking-totals {
-  margin: 12px 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 5px 0 0;
+}
+.walking-totals dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 .scrolltable {
   overflow: auto;
@@ -910,8 +911,7 @@ footer {
   color: inherit;
   background: white;
 }
-.day-total,
-.day-timeline li {
+.day-total {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -941,17 +941,39 @@ footer {
   margin: 0;
   padding: 0;
 }
+.day-categories {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+.day-category-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 10px;
+  padding: 7px 8px;
+  border-radius: 7px;
+  background: #edf3e9;
+}
+.day-category-heading span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
 .day-timeline li {
+  display: grid;
+  grid-template-columns: 5.1rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 12px;
   border-top: 1px solid var(--line);
   padding: 10px 0;
 }
+.day-timeline li:first-child {
+  border-top: 0;
+}
 .day-timeline time {
-  width: 5.1rem;
-  flex: none;
   font-variant-numeric: tabular-nums;
 }
 .day-timeline li > div {
-  flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -961,10 +983,11 @@ footer {
 }
 @media (max-width: 700px) {
   .day-timeline li {
+    grid-template-columns: 4.6rem minmax(0, 1fr) auto;
     gap: 6px;
   }
-  .day-timeline time {
-    width: 4.6rem;
+  .day-timeline .walking-performance {
+    grid-column: 1 / -1;
   }
 }
 .period-tabs {
