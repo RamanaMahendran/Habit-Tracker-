@@ -82,7 +82,7 @@ export function WalkingPerformance({
     false,
   )[0], [report, start]);
   return (
-    <section className="card walking-performance" aria-label="Walking performance">
+    <section className="walking-performance" aria-label="Walking performance">
       <div className="row walking-heading">
         <h2>Walking performance</h2>
         {android && (
@@ -95,10 +95,17 @@ export function WalkingPerformance({
           </button>
         )}
       </div>
+      {android && (
+        <p className="walking-period">
+          {displayDay(start, { day: "numeric", month: "short", year: "numeric" })}
+          {end !== start && " – " + displayDay(end, { day: "numeric", month: "short", year: "numeric" })}
+        </p>
+      )}
       {!android ? (
         <p>
-          Open the <a href="/android/habit-grove.apk" download>Habit Grove Android app</a> to see
-          walking distance and active calories from Health Connect.
+          Open the installed Habit Grove Android app to connect and see walking
+          distance and active calories.{" "}
+          <a href="/android/habit-grove.apk" download>Download the Android app</a>
         </p>
       ) : busy ? (
         <p role="status">Reading walking workouts…</p>

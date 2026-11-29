@@ -519,11 +519,26 @@ h3 {
 .activity-filter select {
   max-width: min(75vw, 28rem);
 }
+.card.health-connect {
+  margin-bottom: 14px;
+  padding: 0 14px;
+}
+.health-connect summary {
+  min-height: 44px;
+  padding: 12px 0;
+  color: var(--forest);
+  font-weight: 650;
+  cursor: pointer;
+}
 .walking-performance {
-  margin: 16px 0;
+  padding: 4px 0 14px;
 }
 .walking-heading h2 {
   margin: 0;
+}
+.walking-period {
+  margin-top: 4px;
+  color: var(--muted);
 }
 .walking-performance table {
   min-width: 0;

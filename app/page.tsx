@@ -662,6 +662,7 @@ export default function App() {
     [dashboardPeriod, setDashboardPeriod] = useState<ProgressPeriod>("Day"),
     [area, setArea] = useState<ProductivityArea | "All">("All"),
     [activityHabit, setActivityHabit] = useState(""),
+    [healthOpen, setHealthOpen] = useState(false),
     [period, setPeriod] = useState("dashboard"),
     [limit, setLimit] = useState(50),
     [exporting, setExporting] = useState(false);
@@ -814,7 +815,6 @@ export default function App() {
         (area === "All" || productivityArea(row.category) === area),
     );
   }, [activityHabit, dashboardRows, tab, period, readRows, journal.first, today, area]);
-  const selectedActivity = journal.current.find((habit) => habit.id === activityHabit);
   const changeDashboardDay = (d: string) => {
     setDashboardDay(d);
     setLimit(50);
@@ -1625,6 +1625,21 @@ export default function App() {
         {tab === "Knowledge Book" && <KnowledgeBook habits={journal.current} />}
         {tab === "Analytics" && (
           <>
+            <details
+              className="card health-connect"
+              open={healthOpen}
+              onToggle={(event) => setHealthOpen(event.currentTarget.open)}
+            >
+              <summary>Health Connect</summary>
+              {healthOpen && (
+                <WalkingPerformance
+                  android={android}
+                  start={bounds.start}
+                  end={bounds.end}
+                  period={dashboardPeriod}
+                />
+              )}
+            </details>
             <div
               className="productivity-areas"
               role="group"
@@ -1665,7 +1680,10 @@ export default function App() {
                 <select
                   value={activityHabit}
                   onChange={(event) => {
-                    setActivityHabit(event.target.value);
+                    const id = event.target.value;
+                    const habit = journal.current.find((entry) => entry.id === id);
+                    setActivityHabit(id);
+                    if (habit && isWalkingHabit(habit.title)) setHealthOpen(true);
                     setArea("All");
                     setLimit(50);
                   }}
@@ -1691,14 +1709,6 @@ export default function App() {
               rows={dashboardRows}
               now={now}
             />
-            {selectedActivity && isWalkingHabit(selectedActivity.title) && (
-              <WalkingPerformance
-                android={android}
-                start={bounds.start}
-                end={bounds.end}
-                period={dashboardPeriod}
-              />
-            )}
             <div className="analyticshead">
               <label>
                 Activity log period{" "}
