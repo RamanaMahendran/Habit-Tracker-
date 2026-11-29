@@ -19,6 +19,7 @@ import android.health.connect.datatypes.units.Length;
 import android.os.OutcomeReceiver;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -73,6 +74,7 @@ final class WalkingHealth {
                 result.put(dailyTotal(manager, day.getKey(), day.getValue()));
         }
         return new JSONObject().put("access", "connected").put("days", result)
+            .put("includesDuration", true)
             .put("historyLimited", limited);
     }
 
@@ -126,7 +128,9 @@ final class WalkingHealth {
         }
         Double meters = null;
         Double kcal = null;
+        long durationMs = 0;
         for (Window window : merged) {
+            durationMs += Duration.between(window.start, window.end).toMillis();
             TimeInstantRangeFilter range = filter(window.start, window.end);
             Length distance = aggregate(manager, range, window.sources, DistanceRecord.DISTANCE_TOTAL);
             Energy energy = aggregate(manager, range, window.sources, ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL);
@@ -134,6 +138,7 @@ final class WalkingHealth {
             if (energy != null) kcal = (kcal == null ? 0 : kcal) + energy.getInCalories() / 1000.0;
         }
         return new JSONObject().put("date", date.toString())
+            .put("durationMs", durationMs)
             .put("meters", meters == null ? JSONObject.NULL : meters)
             .put("kcal", kcal == null ? JSONObject.NULL : kcal);
     }

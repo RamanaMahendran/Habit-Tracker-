@@ -5,11 +5,17 @@ import type { ProgressPeriod } from "@/lib/progress-period";
 import type { AndroidBridge } from "@/lib/android-bridge";
 
 export const isWalkingHabit = (title: string) => /\bwalk(?:s|ing)?\b/i.test(title);
-type WalkingDay = { date: string; meters: number | null; kcal: number | null };
+type WalkingDay = {
+  date: string;
+  meters: number | null;
+  kcal: number | null;
+  durationMs?: number | null;
+};
 type WalkingReport = {
   access: "connected" | "permission";
   days: WalkingDay[];
   historyLimited: boolean;
+  includesDuration?: boolean;
 };
 
 const metric = (value: number | null, divisor: number, digits: number) =>
@@ -23,9 +29,10 @@ function groupDays(days: WalkingDay[], monthly: boolean) {
   const grouped = new Map<string, WalkingDay>();
   for (const day of days) {
     const date = monthly ? day.date.slice(0, 7) + "-01" : day.date;
-    const next = grouped.get(date) ?? { date, meters: null, kcal: null };
+    const next = grouped.get(date) ?? { date, meters: null, kcal: null, durationMs: null };
     if (day.meters !== null) next.meters = (next.meters ?? 0) + day.meters;
     if (day.kcal !== null) next.kcal = (next.kcal ?? 0) + day.kcal;
+    if (day.durationMs != null) next.durationMs = (next.durationMs ?? 0) + day.durationMs;
     grouped.set(date, next);
   }
   return [...grouped.values()].sort((a, b) => a.date.localeCompare(b.date));
@@ -88,7 +95,7 @@ export function WalkingPerformance({
     () => groupDays(days.map((day) => ({ ...day, date: start })), false)[0],
     [days, start],
   );
-  const measurements = total?.meters != null || total?.kcal != null;
+  const measurements = total?.durationMs != null || total?.meters != null || total?.kcal != null;
   return (
     <section className="walking-performance" aria-label="Walking activity from Health Connect">
       <div className="row walking-heading">
@@ -104,7 +111,7 @@ export function WalkingPerformance({
         )}
       </div>
       {!android ? (
-        <small>Open the Habit Grove Android app to see distance and active calories.</small>
+        <small>Open the Habit Grove Android app to see measurements from Health Connect.</small>
       ) : busy ? (
         <p role="status">Reading walking workouts…</p>
       ) : error ? (
@@ -113,6 +120,12 @@ export function WalkingPerformance({
         <>
           {measurements && (
             <dl className="walking-totals">
+              {report.includesDuration && (
+                <div>
+                  <dt>Walking time</dt>
+                  <dd>{total?.durationMs == null ? "—" : metric(total.durationMs, 60_000, 1) + " min"}</dd>
+                </div>
+              )}
               <div>
                 <dt>Distance</dt>
                 <dd>{total?.meters == null ? "—" : metric(total.meters, 1000, 2) + " km"}</dd>
@@ -123,17 +136,26 @@ export function WalkingPerformance({
               </div>
             </dl>
           )}
+          {!report.includesDuration && <small>Walking time requires a newer Android app version.</small>}
           {report.historyLimited && <p>Older dates require Health Connect history access.</p>}
           {!measurements ? (
             !report.historyLimited && <small>No walking measurements found. Check that your fitness app synced this workout to Health Connect.</small>
           ) : !daily && (
             <div className="scrolltable">
               <table>
-                <thead><tr><th>{monthly ? "Month" : "Date"}</th><th>Distance (km)</th><th>Active calories (kcal)</th></tr></thead>
+                <thead>
+                  <tr>
+                    <th>{monthly ? "Month" : "Date"}</th>
+                    {report.includesDuration && <th>Time (min)</th>}
+                    <th>Distance (km)</th>
+                    <th>Active calories (kcal)</th>
+                  </tr>
+                </thead>
                 <tbody>
                   {rows.map((row) => (
                     <tr key={row.date}>
                       <td>{displayDay(row.date, monthly ? { month: "short", year: "numeric" } : { weekday: "short", day: "numeric", month: "short" })}</td>
+                      {report.includesDuration && <td>{metric(row.durationMs ?? null, 60_000, 1)}</td>}
                       <td>{metric(row.meters, 1000, 2)}</td>
                       <td>{metric(row.kcal, 1, 0)}</td>
                     </tr>
