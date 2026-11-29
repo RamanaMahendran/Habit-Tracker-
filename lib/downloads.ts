@@ -50,6 +50,8 @@ export function workbook(rows: Row[], events: Entry[], habits: Habit[]) {
           "Actual time (IST)",
           "Reminder date (IST)",
           "Subcategory",
+          "Amount",
+          "Unit",
         ],
         ...rows.map((r) => [
           r.day,
@@ -64,6 +66,8 @@ export function workbook(rows: Row[], events: Entry[], habits: Habit[]) {
           reminderDay(r),
           r.subcategory ||
             classification({ ...r, autoCategory: false }).subcategory,
+          r.measurement?.value ?? "",
+          r.measurement?.unit ?? "",
         ]),
       ],
     },
@@ -79,6 +83,9 @@ export function workbook(rows: Row[], events: Entry[], habits: Habit[]) {
           "Archived",
           "Check-in times (IST)",
           "Subcategory",
+          "Goal",
+          "Goal unit",
+          "Goal period",
         ],
         ...habits.map((h) => [
           h.title,
@@ -89,6 +96,9 @@ export function workbook(rows: Row[], events: Entry[], habits: Habit[]) {
           h.archived ? "Yes" : "No",
           slotTimes(h.time, h.inDay).join(", "),
           classification(h).subcategory,
+          h.goal?.target ?? "",
+          h.goal?.unit ?? "",
+          h.goal?.period ?? "",
         ]),
       ],
     },
@@ -208,8 +218,9 @@ export function workbook(rows: Row[], events: Entry[], habits: Habit[]) {
 export function calendar(h: Habit) {
   if (!h.time) return;
   let start = h.start;
-  while (!scheduled({ ...h, archived: false }, start))
+  for (let offset = 0; offset < 7 && !scheduled({ ...h, archived: false }, start); offset++)
     start = moveDay(start, 1);
+  if (!scheduled({ ...h, archived: false }, start)) return;
   if (h.reviewPreviousDay) start = moveDay(start, 1);
   const stamp = (date: Date) =>
     date
@@ -252,6 +263,13 @@ export function calendar(h: Habit) {
     }
     if (h.repeat === "Daily" || h.repeat === "Weekly")
       line.push("RRULE:FREQ=" + h.repeat.toUpperCase());
+    if (h.repeat === "Every N days")
+      line.push("RRULE:FREQ=DAILY;INTERVAL=" + h.dayInterval);
+    if (h.repeat === "Custom days" && h.weekdays?.length) {
+      const shift = (h.reviewPreviousDay ? 1 : 0) - (time < "05:30" ? 1 : 0);
+      const days = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+      line.push("RRULE:FREQ=WEEKLY;BYDAY=" + h.weekdays.map((n) => days[(n + shift + 7) % 7]).join(","));
+    }
     line.push(
       "DESCRIPTION:Open Habit Grove to check in.",
       "URL:" + location.origin,

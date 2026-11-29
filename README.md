@@ -16,6 +16,12 @@ The Knowledge Book lists categories, subcategories, examples and active habits. 
 
 The journal records plan versions and check-ins without automatic expiry. Analytics can export all scheduled dates, habit definitions and changes in a three-sheet XLSX workbook. Archived habits retain earlier history.
 
+Choose **Custom days** or **Every N days** in a habit’s Repeat menu for flexible schedules. Enable **Track a numeric goal** to record amounts with their unit. In Analytics, select the habit and the matching goal period to see its progress.
+
+After an initial sync, check-in changes can be saved on this device while offline. They are retried when the app reconnects. **Journal access → Encrypted backup** downloads a passphrase-protected copy of your habits, check-ins and queued changes. Restoring needs an internet connection. It opens the original journal and restores backed-up history if that journal is empty.
+
+In supported browsers with phone notifications enabled, opt in to **Done / Snooze** under **Reminder sound**. The habit name is shown when one eligible check-in is due. Snooze makes it eligible again after 15 minutes, subject to the next server reminder check. Android’s installed app uses its own local notification channel.
+
 ## Android and walking performance
 
 In **Analytics**, select a habit and select **Day**, **1 month**, or another period. The progress dashboard and matching activity log show check-ins for that habit.

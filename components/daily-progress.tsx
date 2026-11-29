@@ -16,6 +16,7 @@ import {
   moveDay,
   reminderDay,
   type Row,
+  type HabitGoal,
 } from "@/lib/habits";
 import { minutes } from "@/lib/interval";
 import { categories, timeBand } from "@/lib/categories";
@@ -196,6 +197,9 @@ function DailyCheckIns({
                       {row.status === "Done" && row.actualTime && (
                         <small>{timingNote(row)}</small>
                       )}
+                      {row.measurement && (
+                        <small>{row.measurement.value.toLocaleString()} {row.measurement.unit} logged</small>
+                      )}
                     </div>
                     <span className={"pill " + status.toLowerCase()}>
                       {checkInLabel(row, status)}
@@ -231,6 +235,7 @@ export function ProgressDashboard({
   now,
   android,
   walkingSelected = false,
+  goal,
 }: {
   period: ProgressPeriod;
   onPeriod: (p: ProgressPeriod) => void;
@@ -242,6 +247,7 @@ export function ProgressDashboard({
   now: Date;
   android?: AndroidBridge;
   walkingSelected?: boolean;
+  goal?: HabitGoal;
 }) {
   const scheduled = useMemo(() => rows.filter((r) => !r.outsideDay), [rows]);
   const trend = useMemo(
@@ -249,6 +255,15 @@ export function ProgressDashboard({
     [start, end, period, scheduled],
   );
   const done = scheduled.filter((r) => r.status === "Done").length;
+  const tracked = goal ? scheduled.reduce((total, row) =>
+    row.measurement?.unit.toLocaleLowerCase() === goal.unit.toLocaleLowerCase()
+      ? total + row.measurement.value
+      : total, 0) : 0;
+  const matchingGoalPeriod = goal && {
+    Day: "Day",
+    Week: "1 week",
+    Month: "1 month",
+  }[goal.period] === period;
   const walkingDays = useMemo(
     () =>
       walkingSelected
@@ -351,6 +366,15 @@ export function ProgressDashboard({
             <ChevronRight size={18} />
           </button>
         </div>
+      )}
+      {goal && (
+        <div className="day-total">
+          <strong>{tracked.toLocaleString()} {goal.unit} logged</strong>
+          <span>Goal {goal.target.toLocaleString()} {goal.unit} per {goal.period.toLowerCase()}</span>
+        </div>
+      )}
+      {goal && matchingGoalPeriod && (
+        <progress aria-label="Numeric goal progress" value={Math.min(tracked, goal.target)} max={goal.target} />
       )}
       {scheduled.length ? (
         <>

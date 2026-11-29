@@ -489,6 +489,20 @@ h3 {
   border-radius: 7px;
   padding: 5px 9px;
 }
+.fields .choices button[aria-pressed="true"] {
+  background: var(--forest);
+  color: white;
+}
+.sync-queue {
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f6eee2;
+}
+.sync-queue > div + div {
+  margin-top: 8px;
+}
 .send {
   padding: 10px;
   border-radius: 50%;

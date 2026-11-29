@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { journalFetch } from "@/lib/journal-key";
+import { notificationActionsPreference, syncNotificationActions } from "@/lib/notification-actions";
 import { useAndroidBridge, type AndroidBridge } from "@/lib/android-bridge";
 
 let audio: AudioContext | undefined;
@@ -177,8 +178,10 @@ function BrowserSoundSettings() {
   const [busy, setBusy] = useState(false);
   const [enabled, setEnabled] = useState(false);
   const [background, setBackground] = useState(false);
+  const [actions, setActions] = useState(false);
   useEffect(() => {
     setEnabled(soundEnabled());
+    setActions(localStorage.getItem(notificationActionsPreference) === "on");
     setBackground(
       typeof Notification !== "undefined" &&
         Notification.permission === "granted" &&
@@ -262,6 +265,7 @@ function BrowserSoundSettings() {
       }
       localStorage.setItem("grove.push", "on");
       setBackground(true);
+      if (actions) await syncNotificationActions(reg, true).catch(() => {});
       const test = await deviceRequest("test", sub.endpoint);
       const { delaySeconds } = (await test.json()) as { delaySeconds: number };
       setState(
@@ -312,6 +316,9 @@ function BrowserSoundSettings() {
         await deviceRequest("disable", sub.endpoint);
         await sub.unsubscribe();
       }
+      if (reg?.active) await syncNotificationActions(reg, false);
+      localStorage.removeItem(notificationActionsPreference);
+      setActions(false);
       localStorage.removeItem("grove.chime");
       localStorage.removeItem("grove.push");
       setEnabled(false);
@@ -319,6 +326,20 @@ function BrowserSoundSettings() {
       setState("Sound alerts off on this device.");
     } catch {
       setState("Could not turn off device alerts. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function enableActions(enabled: boolean) {
+    setBusy(true);
+    try {
+      await syncNotificationActions(await workerReady(), enabled);
+      if (enabled) localStorage.setItem(notificationActionsPreference, "on");
+      else localStorage.removeItem(notificationActionsPreference);
+      setActions(enabled);
+      setState(enabled ? "Done and Snooze are enabled for eligible browser reminders." : "Notification actions turned off.");
+    } catch (error) {
+      setState(error instanceof Error ? error.message : "Could not change notification actions.");
     } finally {
       setBusy(false);
     }
@@ -339,6 +360,13 @@ function BrowserSoundSettings() {
           <button disabled={busy} onClick={checkTest}>
             Check test result
           </button>
+        )}
+        {background && (
+          <label className="interval-switch">
+            <input type="checkbox" checked={actions} disabled={busy}
+              onChange={(event) => void enableActions(event.target.checked)} />
+            Show the habit name and Done / Snooze in eligible notifications
+          </label>
         )}
         {(enabled || background) && (
           <button disabled={busy} onClick={disable}>

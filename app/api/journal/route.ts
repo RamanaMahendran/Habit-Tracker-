@@ -12,6 +12,9 @@ import {
   scheduled,
   moveDay,
   type Habit,
+  goalPeriods,
+  validQuantity,
+  validUnit,
 } from "@/lib/habits";
 export const dynamic = "force-dynamic";
 const reply = (x: unknown, status = 200) =>
@@ -30,6 +33,76 @@ const date = (x: unknown) =>
   /^\d{4}-\d{2}-\d{2}$/.test(x) &&
   !isNaN(Date.parse(x)) &&
   new Date(x).toISOString().slice(0, 10) === x;
+
+async function restoreBackup(user: string, events: unknown) {
+  const alreadyExists = await env.DB!
+    .prepare("SELECT 1 FROM habit_journal WHERE owner=? LIMIT 1")
+    .bind(user)
+    .first();
+  if (alreadyExists) return reply({ restored: false });
+  if (!Array.isArray(events) || events.length > 50_000)
+    return reply({ error: "Invalid backup history." }, 400);
+  if (!events.length) return reply({ restored: false });
+  let previousSeq = 0;
+  for (const entry of events) {
+    if (!entry || !Number.isSafeInteger(entry.seq) || entry.seq <= previousSeq ||
+        !uuid(entry.uid) || !uuid(entry.habit) || !date(entry.day) ||
+        typeof entry.created !== "string" || !Number.isFinite(Date.parse(entry.created)) ||
+        !entry.payload || typeof entry.payload !== "object")
+      return reply({ error: "Invalid backup history." }, 400);
+    previousSeq = entry.seq;
+    const value = entry.payload;
+    if (entry.kind === "plan") {
+      if (value.id !== entry.habit || typeof value.title !== "string" ||
+          !value.title.trim() || value.title.length > 160 || !date(value.start) ||
+          !frequencies.includes(value.repeat) || !categories.includes(value.category) ||
+          typeof value.time !== "string" || (value.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.time)) ||
+          (value.inDay && !slotTimes(value.time, value.inDay).length) ||
+          (value.goal && (!validQuantity(value.goal.target) || !validUnit(value.goal.unit) || !goalPeriods.includes(value.goal.period))) ||
+          (value.repeat === "Every N days" && (!Number.isInteger(value.dayInterval) || value.dayInterval < 2 || value.dayInterval > 365)) ||
+          (value.repeat === "Custom days" && (!Array.isArray(value.weekdays) || !value.weekdays.length ||
+            value.weekdays.some((day: number) => !Number.isInteger(day) || day < 0 || day > 6))))
+        return reply({ error: "Invalid habit in backup." }, 400);
+    } else if (entry.kind !== "status" || !["Done", "Skipped", "Pending"].includes(value.status) ||
+        typeof value.note !== "string" || value.note.length > 1000 ||
+        (value.slot !== undefined && typeof value.slot !== "string") ||
+        (value.actualTime !== undefined && (typeof value.actualTime !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.actualTime))) ||
+        (value.measurement && (!validQuantity(value.measurement.value) || !validUnit(value.measurement.unit)))) {
+      return reply({ error: "Invalid check-in in backup." }, 400);
+    }
+  }
+  // Keep each bound JSON parameter below D1's string limit. A single insert
+  // preserves the event order and leaves an existing journal intact.
+  const parts: string[] = [];
+  const encoder = new TextEncoder();
+  let chunk: string[] = [];
+  let size = 0;
+  for (const entry of events) {
+    const line = JSON.stringify(entry);
+    const bytes = encoder.encode(line).byteLength + 1;
+    if (bytes > 8_000) return reply({ error: "A backup entry is too large." }, 400);
+    if (size + bytes > 500_000) {
+      parts.push("[" + chunk.join(",") + "]");
+      chunk = [];
+      size = 0;
+    }
+    chunk.push(line);
+    size += bytes;
+  }
+  if (chunk.length) parts.push("[" + chunk.join(",") + "]");
+  if (parts.length > 26) return reply({ error: "This backup is too large to restore." }, 413);
+  const input = parts.map(() => "SELECT value FROM json_each(?)").join(" UNION ALL ");
+  const result = await env.DB!.prepare(
+    `WITH backup(value) AS (${input})
+     INSERT INTO habit_journal(owner,uid,habit,kind,day,payload,created)
+     SELECT ?, json_extract(value,'$.uid'), json_extract(value,'$.habit'),
+       json_extract(value,'$.kind'), json_extract(value,'$.day'),
+       json_extract(value,'$.payload'), json_extract(value,'$.created')
+     FROM backup WHERE NOT EXISTS (SELECT 1 FROM habit_journal WHERE owner=?)
+     ORDER BY json_extract(value,'$.seq')`,
+  ).bind(...parts, user, user).run();
+  return reply({ restored: result.meta.changes > 0 });
+}
 export async function GET(req: Request) {
   const user = await owner(req);
   if (!user)
@@ -51,7 +124,7 @@ export async function GET(req: Request) {
       : false;
   const result = await env
     .DB!.prepare(
-      "SELECT seq,habit,kind,day,payload,created FROM habit_journal WHERE owner=? AND seq>? ORDER BY seq LIMIT 500",
+      "SELECT seq,uid,habit,kind,day,payload,created FROM habit_journal WHERE owner=? AND seq>? ORDER BY seq LIMIT 500",
     )
     .bind(user, after)
     .all();
@@ -77,6 +150,7 @@ export async function POST(req: Request) {
     events?: unknown;
     action?: unknown;
   } | null;
+  if (body?.action === "restore-backup") return restoreBackup(user, body.events);
   if (body?.action === "import-previous") {
     const legacy = previousOwner(req);
     if (!legacy)
@@ -103,6 +177,11 @@ export async function POST(req: Request) {
   for (const e of batch) {
     if (!e || !uuid(e.uid) || !uuid(e.habit) || !e.payload || !date(e.day))
       return reply({ error: "Invalid change." }, 400);
+    const saved = await env.DB!
+      .prepare("SELECT 1 FROM habit_journal WHERE owner=? AND uid=?")
+      .bind(user, e.uid)
+      .first();
+    if (saved) continue;
     let data,
       day = e.day;
     if (e.kind === "plan") {
@@ -126,6 +205,13 @@ export async function POST(req: Request) {
           h.subcategory !== "General" &&
           !topics(h.category).some((t) => t.name === h.subcategory)) ||
         !frequencies.includes(h.repeat) ||
+        (h.repeat === "Custom days" &&
+          (!Array.isArray(h.weekdays) || !h.weekdays.length || h.weekdays.length > 7 ||
+            h.weekdays.some((n: number) => !Number.isInteger(n) || n < 0 || n > 6))) ||
+        (h.repeat === "Every N days" &&
+          (!Number.isInteger(h.dayInterval) || h.dayInterval < 2 || h.dayInterval > 365)) ||
+        (h.goal !== undefined && (!h.goal || !validQuantity(h.goal.target) ||
+          !validUnit(h.goal.unit) || !goalPeriods.includes(h.goal.period))) ||
         typeof h.time !== "string" ||
         (h.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(h.time))
       )
@@ -145,6 +231,9 @@ export async function POST(req: Request) {
         start: h.start,
         time: h.time,
         repeat: h.repeat,
+        ...(h.repeat === "Custom days" ? { weekdays: [...new Set(h.weekdays as number[])] } : {}),
+        ...(h.repeat === "Every N days" ? { dayInterval: h.dayInterval } : {}),
+        ...(h.goal ? { goal: { target: h.goal.target, unit: h.goal.unit, period: h.goal.period } } : {}),
         archived: h.archived === true,
         ...(h.checkInStyle === "watched-missed"
           ? { checkInStyle: h.checkInStyle }
@@ -168,7 +257,9 @@ export async function POST(req: Request) {
         day > today ||
         !["Done", "Skipped", "Pending"].includes(v.status) ||
         typeof v.note !== "string" ||
-        v.note.length > 1000
+        v.note.length > 1000 ||
+        (v.measurement !== undefined && (v.status !== "Done" || !v.measurement ||
+          !validQuantity(v.measurement.value) || !validUnit(v.measurement.unit)))
       )
         return reply({ error: "Invalid check-in." }, 400);
       const plan = await env
@@ -267,6 +358,7 @@ export async function POST(req: Request) {
         note: v.note,
         slot,
         ...(actualTime ? { actualTime } : {}),
+        ...(v.measurement ? { measurement: { value: v.measurement.value, unit: v.measurement.unit } } : {}),
       };
     } else return reply({ error: "Unknown change." }, 400);
     ops.push(
@@ -285,6 +377,6 @@ export async function POST(req: Request) {
         ),
     );
   }
-  await env.DB!.batch(ops);
+  if (ops.length) await env.DB!.batch(ops);
   return reply({ saved: true });
 }

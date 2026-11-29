@@ -44,6 +44,9 @@ export async function digest(value: string) {
     ),
   );
 }
+export function reminderReceipt(device: string, row: Row) {
+  return digest([device, row.id, row.day, row.slot, row.time].join("|"));
+}
 export async function sendPush(endpoint: string) {
   if (!supportedEndpoint(endpoint)) throw Error("Unsupported push service.");
   const signing = await importJWK(JSON.parse(env.REMINDER_VAPID_JWK!), "ES256");
@@ -95,12 +98,10 @@ export async function deliverDevice(
   for (const r of rows) {
     const timestamp = reminderAt(r);
     if (!r.rolling && timestamp < device.enabledAt - 60000) continue;
-    const key = await digest(
-      [device.id, r.id, r.day, r.slot, r.time].join("|"),
-    );
+    const key = await reminderReceipt(device.id, r);
     const claim = await db
       .prepare(
-        "INSERT OR IGNORE INTO reminder_receipts(id,created) VALUES(?,?)",
+        "INSERT INTO reminder_receipts(id,created) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET created=excluded.created WHERE reminder_receipts.created<0 AND -reminder_receipts.created<=excluded.created",
       )
       .bind(key, now.getTime())
       .run();

@@ -42,6 +42,11 @@ import {
 import {
   categories,
   frequencies,
+  weekdayNames,
+  goalPeriods,
+  validQuantity,
+  validUnit,
+  type Measurement,
   indiaDay,
   indiaTime,
   moveDay,
@@ -82,7 +87,11 @@ import { CheckInButtons } from "@/components/check-in-buttons";
 import { checkInLabel, customCheckInStatus } from "@/lib/check-in-labels";
 import { CheckInFeed } from "@/components/check-in-feed";
 import { JournalAccess } from "@/components/journal-access";
-import { journalFetch, onJournalSwitch } from "@/lib/journal-key";
+import { JournalBackup } from "@/components/journal-backup";
+import { onJournalSwitch } from "@/lib/journal-key";
+import { notificationActionsPreference, syncNotificationActions } from "@/lib/notification-actions";
+import { useJournal } from "@/lib/use-journal";
+import type { Change } from "@/lib/journal-storage";
 import { useAndroidBridge, useAndroidReminderSync } from "@/lib/android-bridge";
 import { isWalkingHabit } from "@/components/walking-performance";
 
@@ -106,119 +115,6 @@ function Badge({ cat }: { cat: string }) {
       <Icon size={21} />
     </span>
   );
-}
-type Change = {
-  uid: string;
-  habit: string;
-  kind: string;
-  day: string;
-  payload: unknown;
-};
-function useJournal() {
-  const [events, setEvents] = useState<Entry[]>([]),
-    [error, setError] = useState(""),
-    [state, setState] = useState("Connecting"),
-    [busy, setBusy] = useState(false);
-  const [legacyAvailable, setLegacyAvailable] = useState(false);
-  const cursor = useRef(0),
-    queue = useRef(Promise.resolve()),
-    lock = useRef(false);
-  const refresh = useCallback(() => {
-    const run = async () => {
-      let more = true;
-      while (more) {
-        const r = await journalFetch("/api/journal?after=" + cursor.current, {
-          cache: "no-store",
-        });
-        if (!r.ok)
-          throw Error(
-            r.status === 401
-              ? "Reload the page to reconnect your journal."
-              : "Cloud data is unavailable. Try again.",
-          );
-        const json = (await r.json()) as {
-          events: Entry[];
-          more: boolean;
-          legacyAvailable: boolean;
-        };
-        if (!cursor.current) setLegacyAvailable(json.legacyAvailable);
-        if (json.events.length) {
-          cursor.current = json.events.at(-1)!.seq;
-          setEvents((old) => [...old, ...json.events]);
-        }
-        more = json.more;
-      }
-      setState("Cloud synced");
-      setError("");
-    };
-    const p = queue.current.then(run);
-    queue.current = p.catch((e) => {
-      setState("Sync paused");
-      setError(e.message);
-    });
-    return p;
-  }, []);
-  useEffect(() => {
-    const go = () => {
-      refresh().catch(() => {});
-    };
-    go();
-    const id = setInterval(go, 20000);
-    window.addEventListener("focus", go);
-    window.addEventListener("habit-grove-android-resumed", go);
-    return () => {
-      clearInterval(id);
-      window.removeEventListener("focus", go);
-      window.removeEventListener("habit-grove-android-resumed", go);
-    };
-  }, [refresh]);
-  async function save(changes: Change[]) {
-    if (lock.current) return false;
-    lock.current = true;
-    setBusy(true);
-    try {
-      const r = await journalFetch("/api/journal", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ events: changes }),
-      });
-      if (!r.ok) {
-        const j = (await r.json().catch(() => ({}))) as { error?: string };
-        throw Error(j.error || "Could not save. Try again.");
-      }
-      await refresh();
-      return true;
-    } catch (e) {
-      setError((e as Error).message);
-      return false;
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
-  }
-  async function importPrevious() {
-    const r = await journalFetch("/api/journal", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "import-previous" }),
-    });
-    if (!r.ok)
-      throw Error(
-        "Could not import your previous journal. Verify the original account and try again.",
-      );
-    await refresh();
-    setLegacyAvailable(false);
-  }
-  return {
-    events,
-    refresh,
-    save,
-    error,
-    state,
-    busy,
-    legacyAvailable,
-    importPrevious,
-  };
 }
 function MicButton({
   onText,
@@ -357,7 +253,16 @@ function Fields({
           Repeat
           <select
             value={h.repeat}
-            onChange={(e) => change({ ...h, repeat: e.target.value })}
+            onChange={(e) =>
+              change({
+                ...h,
+                repeat: e.target.value,
+                weekdays: e.target.value === "Custom days"
+                  ? h.weekdays ?? [dateObj(h.start).getUTCDay() || 0]
+                  : undefined,
+                dayInterval: e.target.value === "Every N days" ? h.dayInterval ?? 2 : undefined,
+              })
+            }
           >
             {frequencies.map((x) => (
               <option key={x}>{x}</option>
@@ -365,6 +270,38 @@ function Fields({
           </select>
         </label>
       </div>
+      {h.repeat === "Custom days" && (
+        <fieldset>
+          <legend>Days of the week</legend>
+          <div className="choices">
+            {[1, 2, 3, 4, 5, 6, 0].map((day) => (
+              <button
+                key={day}
+                type="button"
+                aria-pressed={h.weekdays?.includes(day) ?? false}
+                onClick={() => {
+                  const days = h.weekdays ?? [];
+                  change({
+                    ...h,
+                    weekdays: days.includes(day) ? days.filter((n) => n !== day) : [...days, day],
+                  });
+                }}
+              >
+                {weekdayNames[day]}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {h.repeat === "Every N days" && (
+        <label>
+          Repeat every (days)
+          <input type="number" min="2" max="365" step="1" required
+            value={h.dayInterval || ""}
+            onChange={(event) => change({ ...h, dayInterval: event.target.valueAsNumber || 0 })}
+          />
+        </label>
+      )}
       {h.autoCategory ? (
         <p className="category-result" aria-live="polite">
           Suggested category{" "}
@@ -412,6 +349,41 @@ function Fields({
           />
         </label>
       </div>
+      <label className="interval-switch">
+        <input
+          type="checkbox"
+          checked={Boolean(h.goal)}
+          disabled={h.checkInStyle === "watched-missed"}
+          onChange={(event) => change({
+            ...h,
+            goal: event.target.checked ? { target: 1, unit: "", period: "Week" } : undefined,
+          })}
+        />
+        Track a numeric goal
+      </label>
+      {h.goal && (
+        <div className="pair">
+          <label>Target
+            <input type="number" required step="any" min="0.000001" max="1000000"
+              value={h.goal.target || ""}
+              onChange={(event) => change({ ...h, goal: { ...h.goal!, target: event.target.valueAsNumber || 0 } })}
+            />
+          </label>
+          <label>Unit
+            <input required maxLength={20} placeholder="km, minutes, pages"
+              value={h.goal.unit}
+              onChange={(event) => change({ ...h, goal: { ...h.goal!, unit: event.target.value } })}
+            />
+          </label>
+          <label>Per
+            <select value={h.goal.period}
+              onChange={(event) => change({ ...h, goal: { ...h.goal!, period: event.target.value as (typeof goalPeriods)[number] } })}
+            >
+              {goalPeriods.map((period) => <option key={period}>{period}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
       <label>
         Check-in buttons
         <select
@@ -423,6 +395,7 @@ function Fields({
                 e.target.value === "watched-missed"
                   ? "watched-missed"
                   : undefined,
+              goal: e.target.value === "watched-missed" ? undefined : h.goal,
             })
           }
         >
@@ -605,6 +578,11 @@ function Fields({
     </div>
   );
 }
+function validHabitDetails(habit: Habit) {
+  return slotTimes(habit.time, habit.inDay).length > 0 &&
+    (habit.repeat !== "Custom days" || Boolean(habit.weekdays?.length)) &&
+    (!habit.goal || (validQuantity(habit.goal.target) && validUnit(habit.goal.unit)));
+}
 export default function App() {
   useAudioUnlock();
   const android = useAndroidBridge();
@@ -629,6 +607,8 @@ export default function App() {
   }, [android]);
   const {
     events,
+    snapshot,
+    resolvePending,
     refresh,
     save,
     error,
@@ -668,6 +648,7 @@ export default function App() {
     r: Row;
     time: string;
     note: string;
+    amount?: string;
   } | null>(null);
   const [recordError, setRecordError] = useState("");
   const today = indiaDay(now),
@@ -678,7 +659,7 @@ export default function App() {
     done = scheduled.filter((r) => r.status === "Done").length,
     overdue = pendingCheckIns.length;
   const deviceReminders = useMemo(() => {
-    if (!android || state !== "Cloud synced") return null;
+    if (!android || state === "Connecting" || !snapshot.events.length) return null;
     const times = new Set<number>();
     for (let offset = 0; offset < 30; offset++) {
       for (const row of journal.checkIns(moveDay(today, offset))) {
@@ -686,7 +667,7 @@ export default function App() {
       }
     }
     return [...times].sort((a, b) => a - b);
-  }, [android, journal, state, today]);
+  }, [android, journal, state, today, snapshot.events.length]);
   useAndroidReminderSync(android, deviceReminders);
   const lastToday = useRef(today);
   useEffect(() => {
@@ -838,13 +819,20 @@ export default function App() {
       payload: { ...h, ...classification(h) },
     };
   }
-  async function mark(r: Row, status: string, note = "", actualTime?: string) {
-    if (r.rolling && status === "Done" && actualTime === undefined) {
+  async function mark(
+    r: Row,
+    status: string,
+    note = "",
+    actualTime?: string,
+    measurement?: Measurement,
+  ) {
+    if (status === "Done" && ((r.rolling && !actualTime) || (r.goal && !measurement))) {
       setRecordError("");
       setRecord({
         r,
         time: r.actualTime || (r.day === indiaDay() ? indiaTime() : r.time),
         note,
+        amount: r.measurement ? String(r.measurement.value) : "",
       });
       return false;
     }
@@ -855,7 +843,15 @@ export default function App() {
           habit: r.id,
           kind: "status",
           day: r.day,
-          payload: { status, note, slot: r.slot, actualTime },
+          payload: {
+            status,
+            note,
+            slot: r.slot,
+            actualTime: status === "Done"
+              ? actualTime || (r.day === indiaDay() ? indiaTime() : undefined)
+              : undefined,
+            measurement,
+          },
         },
       ])
     ) {
@@ -877,7 +873,7 @@ export default function App() {
   }
   async function submitDraft(e: FormEvent) {
     e.preventDefault();
-    if (draft?.inDay && !slotTimes(draft.time, draft.inDay).length) return;
+    if (draft && !validHabitDetails(draft)) return;
     if (draft && (await save([planChange(draft)]))) {
       setToast(editing ? "Habit updated" : "Added to your planner");
       if (turns.at(-1)?.reply.edit?.id === draft.id) finishReview();
@@ -1001,13 +997,14 @@ export default function App() {
       return;
     }
     const { r: pick, status } = chosen;
-    if (pick.rolling && status === "Done") {
+    if ((pick.rolling || pick.goal) && status === "Done") {
       setRecordError("");
       setRecord({
         r: pick,
         time:
           requestedTime || (targetDay === indiaDay() ? indiaTime() : pick.time),
         note: s,
+        amount: pick.measurement ? String(pick.measurement.value) : "",
       });
       return;
     }
@@ -1046,6 +1043,15 @@ export default function App() {
         .register("/sw.js", { updateViaCache: "none" })
         .then((r) => {
           r.update().catch(() => {});
+          const prepare = () => void navigator.serviceWorker.ready.then(async (registration) => {
+            const resources = performance.getEntriesByType("resource").map((entry) => entry.name);
+            registration.active?.postMessage({ action: "cache-shell", resources });
+            await syncNotificationActions(registration,
+              localStorage.getItem("grove.push") === "on" &&
+              localStorage.getItem(notificationActionsPreference) === "on");
+          }).catch(() => {});
+          prepare();
+          navigator.serviceWorker.addEventListener("controllerchange", prepare, { once: true });
         })
         .catch(() => {});
   }, []);
@@ -1214,6 +1220,23 @@ export default function App() {
         </div>
       </header>
       <main>
+        {snapshot.pending.length > 0 && (
+          <section className="sync-queue" aria-label="Check-in sync">
+            {snapshot.pending.some((item) => !item.error) && (
+              <p role="status">{snapshot.pending.filter((item) => !item.error).length} check-in changes waiting to sync</p>
+            )}
+            {snapshot.pending.filter((item) => item.error).map((item) => (
+              <div key={item.change.uid}>
+                <p>
+                  {journal.current.find((habit) => habit.id === item.change.habit)?.title ?? "Check-in"}
+                  {" · "}{item.change.day} · {item.error}
+                </p>
+                <button className="secondary" onClick={() => void resolvePending(item.change.uid, true)}>Retry sync</button>{" "}
+                <button className="linkbtn" onClick={() => void resolvePending(item.change.uid, false)}>Discard change</button>
+              </div>
+            ))}
+          </section>
+        )}
         <div
           className={"page-head" + (tab === "Planner" ? " planner-head" : "")}
         >
@@ -1696,6 +1719,7 @@ export default function App() {
               walkingSelected={journal.current.some(
                 (habit) => habit.id === activityHabit && isWalkingHabit(habit.title),
               )}
+              goal={journal.current.find((habit) => habit.id === activityHabit)?.goal}
             />
             <div className="analyticshead">
               <label>
@@ -1812,6 +1836,7 @@ export default function App() {
             legacyAvailable={legacyAvailable}
             onImport={importPrevious}
           />
+          <JournalBackup snapshot={snapshot} />
         </Modal>
       )}
       {updates && (
@@ -1848,7 +1873,7 @@ export default function App() {
         </Modal>
       )}
       {record && (
-        <Modal title="Record actual time" close={() => setRecord(null)}>
+        <Modal title={record.r.goal ? "Record check-in" : "Record actual time"} close={() => setRecord(null)}>
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -1856,7 +1881,13 @@ export default function App() {
                 setRecordError("Choose a time that has already passed.");
                 return;
               }
-              const ok = await mark(record.r, "Done", record.note, record.time);
+              const amount = Number(record.amount);
+              if (record.r.goal && !validQuantity(amount)) {
+                setRecordError("Enter the amount you completed.");
+                return;
+              }
+              const ok = await mark(record.r, "Done", record.note, record.time,
+                record.r.goal ? { value: amount, unit: record.r.goal.unit } : undefined);
               if (ok) {
                 setRecord(null);
                 if (record.note) setMessage("");
@@ -1875,17 +1906,26 @@ export default function App() {
                 <input
                   type="time"
                   value={record.time}
-                  required
+                  required={record.r.rolling}
                   max={record.r.day === indiaDay() ? indiaTime() : undefined}
                   onChange={(e) =>
                     setRecord({ ...record, time: e.target.value })
                   }
                 />
               </label>
+              {record.r.goal && (
+                <label>
+                  Amount completed ({record.r.goal.unit})
+                  <input type="number" min="0.000001" max="1000000" step="any" required
+                    value={record.amount ?? ""}
+                    onChange={(event) => setRecord({ ...record, amount: event.target.value })}
+                  />
+                </label>
+              )}
             </div>
             {recordError && <p role="alert">{recordError}</p>}
             <button className="primary" disabled={busy}>
-              Save actual time
+              Save check-in
             </button>
           </form>
         </Modal>
@@ -1919,7 +1959,7 @@ export default function App() {
               )}
               <button
                 className="primary"
-                disabled={busy || !slotTimes(draft.time, draft.inDay).length}
+                disabled={busy || !validHabitDetails(draft)}
               >
                 {busy ? "Saving…" : "Save habit"}
               </button>
@@ -1947,7 +1987,7 @@ export default function App() {
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              if (proposals.some((h) => !slotTimes(h.time, h.inDay).length))
+              if (proposals.some((h) => !validHabitDetails(h)))
                 return;
               if (await save(proposals.map(planChange))) {
                 setProposals([]);
@@ -1970,7 +2010,7 @@ export default function App() {
               className="primary"
               disabled={
                 busy ||
-                proposals.some((h) => !slotTimes(h.time, h.inDay).length)
+                proposals.some((h) => !validHabitDetails(h))
               }
             >
               Add{" "}

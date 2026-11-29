@@ -1,7 +1,17 @@
 import { slotTimes, parseInterval, minutes, type InDay } from "./interval";
 import { suggestCategory } from "./categories";
 export { categories } from "./categories";
-export const frequencies = ["Daily", "Weekdays", "Weekly", "Once"] as const;
+export const frequencies = ["Daily", "Weekdays", "Weekly", "Custom days", "Every N days", "Once"] as const;
+export const weekdayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+export const goalPeriods = ["Day", "Week", "Month"] as const;
+export type HabitGoal = { target: number; unit: string; period: (typeof goalPeriods)[number] };
+export type Measurement = { value: number; unit: string };
+export function validQuantity(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 && value <= 1_000_000;
+}
+export function validUnit(unit: unknown): unit is string {
+  return typeof unit === "string" && /^[\p{L}\p{N}][\p{L}\p{N} ./%-]{0,19}$/u.test(unit);
+}
 export type Habit = {
   id: string;
   title: string;
@@ -11,6 +21,9 @@ export type Habit = {
   start: string;
   time: string;
   repeat: string;
+  weekdays?: number[];
+  dayInterval?: number;
+  goal?: HabitGoal;
   archived?: boolean;
   inDay?: InDay;
   rolling?: boolean;
@@ -22,9 +35,11 @@ export type CheckIn = {
   note: string;
   slot?: string;
   actualTime?: string;
+  measurement?: Measurement;
 };
 export type Entry = {
   seq: number;
+  uid?: string;
   habit: string;
   kind: "plan" | "status";
   day: string;
@@ -36,6 +51,7 @@ export type Row = Habit & {
   day: string;
   slot: string;
   actualTime?: string;
+  measurement?: Measurement;
   next: boolean;
   outsideDay: boolean;
 };
@@ -87,6 +103,10 @@ export function scheduled(h: Habit, day: string) {
     h.repeat === "Daily" ||
     (h.repeat === "Weekdays" && weekday > 0 && weekday < 6) ||
     (h.repeat === "Weekly" && weekday === dateObj(h.start).getUTCDay()) ||
+    (h.repeat === "Custom days" && h.weekdays?.includes(weekday) === true) ||
+    (h.repeat === "Every N days" && Boolean(
+      h.dayInterval && (dateObj(day).getTime() - dateObj(h.start).getTime()) % (86_400_000 * h.dayInterval) === 0,
+    )) ||
     (h.repeat === "Once" && h.start === day)
   );
 }
@@ -130,6 +150,7 @@ export function rowsForHabit(
       next,
       outsideDay,
       actualTime: mark?.actualTime,
+      measurement: status === "Done" ? mark?.measurement : undefined,
     };
   });
 }

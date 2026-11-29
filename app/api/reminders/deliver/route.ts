@@ -40,7 +40,7 @@ export async function POST(req: Request) {
   const now = new Date(),
     db = env.DB!;
   await db
-    .prepare("DELETE FROM reminder_receipts WHERE created<?")
+    .prepare("DELETE FROM reminder_receipts WHERE abs(created)<?")
     .bind(now.getTime() - 3 * 86400000)
     .run();
   let after = "";
