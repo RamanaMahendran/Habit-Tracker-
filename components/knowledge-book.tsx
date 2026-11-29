@@ -64,7 +64,7 @@ export function KnowledgeBook({ habits }: { habits: Habit[] }) {
       </div>
       <div className="book-grid">
         {sections.map((s) => (
-          <article className="card book-section" key={s.name}>
+          <article className="card book-section" data-category={s.name} key={s.name}>
             <div className="row">
               <h2>{s.name}</h2>
               <small>

@@ -176,7 +176,7 @@ function DailyCheckIns({
         if (!checkIns) return null;
         const completed = checkIns.filter((row) => row.status === "Done").length;
         return (
-          <section className="day-category" key={category}>
+          <section className="day-category" data-category={category} key={category}>
             <div className="day-category-heading">
               <h3>{category}</h3>
               <span>
@@ -408,7 +408,7 @@ export function ProgressDashboard({
                 (b) => {
                   const slots = scheduled.filter((r) => timeBand(r.time) === b);
                   return slots.length ? (
-                    <div key={b}>
+                    <div key={b} data-band={b}>
                       <small>{b}</small>
                       <strong>
                         {slots.filter((r) => r.status === "Done").length} /{" "}

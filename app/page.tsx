@@ -115,7 +115,7 @@ const icons: Record<string, typeof Leaf> = {
 function Badge({ cat }: { cat: string }) {
   const Icon = icons[cat] || Leaf;
   return (
-    <span className={"badge " + cat.toLowerCase()}>
+    <span className="badge" data-category={cat} aria-hidden="true">
       <Icon size={21} />
     </span>
   );
@@ -1334,6 +1334,7 @@ export default function App() {
             {tabs.map(({ name, icon: I }) => (
               <button
                 key={name}
+                data-view={name}
                 aria-label={name}
                 aria-current={tab === name ? "page" : undefined}
                 className={tab === name ? "active" : ""}
@@ -1746,6 +1747,7 @@ export default function App() {
                 return (
                   <button
                     key={name}
+                    data-area={name}
                     aria-pressed={area === name}
                     onClick={() => {
                       setArea(name);
