@@ -356,7 +356,7 @@ function Fields({
           disabled={h.checkInStyle === "watched-missed"}
           onChange={(event) => change({
             ...h,
-            goal: event.target.checked ? { target: 1, unit: "", period: "Week" } : undefined,
+            goal: event.target.checked ? { target: 0, unit: "", period: "Week" } : undefined,
           })}
         />
         Track a numeric goal
@@ -364,13 +364,13 @@ function Fields({
       {h.goal && (
         <div className="pair">
           <label>Target
-            <input type="number" required step="any" min="0.000001" max="1000000"
+            <input type="number" required step="any" min="0.000001" max="1000000" placeholder="e.g. 180"
               value={h.goal.target || ""}
               onChange={(event) => change({ ...h, goal: { ...h.goal!, target: event.target.valueAsNumber || 0 } })}
             />
           </label>
           <label>Unit
-            <input required maxLength={20} placeholder="km, minutes, pages"
+            <input required maxLength={20} placeholder="e.g. minutes"
               value={h.goal.unit}
               onChange={(event) => change({ ...h, goal: { ...h.goal!, unit: event.target.value } })}
             />
@@ -384,6 +384,7 @@ function Fields({
           </label>
         </div>
       )}
+      {h.goal && <small>For 180 minutes a week, enter 180 as the target and minutes as the unit.</small>}
       <label>
         Check-in buttons
         <select
@@ -782,6 +783,7 @@ export default function App() {
       ),
     [activityHabit, area, periodRows],
   );
+  const selectedHabit = journal.current.find((habit) => habit.id === activityHabit);
   const history = useMemo(() => {
     if (period === "dashboard") return dashboardRows;
     if (tab !== "Analytics") return [];
@@ -1705,6 +1707,11 @@ export default function App() {
                     ))}
                 </select>
               </label>
+              {selectedHabit?.goal && !selectedHabit.archived && (
+                <button className="linkbtn" onClick={() => edit(selectedHabit)}>
+                  Edit goal
+                </button>
+              )}
             </div>
             <ProgressDashboard
               period={dashboardPeriod}
@@ -1716,10 +1723,8 @@ export default function App() {
               rows={dashboardRows}
               now={now}
               android={android}
-              walkingSelected={journal.current.some(
-                (habit) => habit.id === activityHabit && isWalkingHabit(habit.title),
-              )}
-              goal={journal.current.find((habit) => habit.id === activityHabit)?.goal}
+              walkingSelected={!!selectedHabit && isWalkingHabit(selectedHabit.title)}
+              goal={selectedHabit?.goal}
             />
             <div className="analyticshead">
               <label>

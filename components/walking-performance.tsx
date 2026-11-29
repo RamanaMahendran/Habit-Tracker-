@@ -136,7 +136,7 @@ export function WalkingPerformance({
               </div>
             </dl>
           )}
-          {!report.includesDuration && <small>Walking time requires a newer Android app version.</small>}
+          {!report.includesDuration && <small>Walking time is awaiting a new Android release. You can enter minutes manually when recording a numeric check-in.</small>}
           {report.historyLimited && <p>Older dates require Health Connect history access.</p>}
           {!measurements ? (
             !report.historyLimited && <small>No walking measurements found. Check that your fitness app synced this workout to Health Connect.</small>

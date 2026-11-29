@@ -21,18 +21,18 @@ export function AndroidUpdate({
     setMessage("");
     try {
       const response = await fetch(installerUrl, { cache: "no-store" });
-      if (!response.ok) throw new Error("Could not download the Android update.");
+      if (!response.ok) throw new Error("Could not download the Android installer.");
       const bytes = await response.arrayBuffer();
       const header = new Uint8Array(bytes.slice(0, 4));
       if (header.join(",") !== "80,75,3,4")
         throw new Error("The Android installer could not be read.");
       const installer = new Blob([bytes], { type: installerType });
       await saveAndroidFile(android, installer, filename);
-      setMessage(`After saving, open ${filename} and tap Update.`);
+      setMessage(`Saved ${filename} to Downloads.`);
     } catch (error) {
       const detail = error instanceof Error
         ? error.message
-        : "Could not save the Android update.";
+        : "Could not save the Android installer.";
       setMessage(detail + " Try again.");
     } finally {
       setBusy(false);
@@ -43,17 +43,18 @@ export function AndroidUpdate({
     <div className="installinfo">
       {android ? (
         <>
+          <p className="update-info">Latest Android installer {version}</p>
           <button
             className="secondary"
             disabled={busy}
             onClick={() => void download(android)}
           >
             {busy
-              ? "Preparing Android update…"
-              : `Download Android update ${version}`}
+              ? "Preparing installer…"
+              : "Save Android installer"}
           </button>
           <p role="status">
-            {message || "Save the update to Downloads, then open it to install."}
+            {message || "Check your installed version in Android Settings before downloading."}
           </p>
         </>
       ) : (
