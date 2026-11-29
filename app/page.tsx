@@ -44,6 +44,8 @@ import {
   frequencies,
   weekdayNames,
   goalPeriods,
+  isTask,
+  planNoteLimit,
   validQuantity,
   validUnit,
   type Measurement,
@@ -99,6 +101,8 @@ const tabs: { name: string; icon: LucideIcon }[] = [
   { name: "Planner", icon: CalendarDays },
   { name: "Analytics", icon: ChartNoAxesColumnIncreasing },
 ];
+const plannerViews = ["Scheduled", "All habits", "Tasks"] as const;
+type PlannerView = (typeof plannerViews)[number];
 const icons: Record<string, typeof Leaf> = {
   Health: HeartPulse,
   Routines: Clock,
@@ -210,45 +214,62 @@ function Fields({
   const options = topics(selected.category);
   const rule = h.inDay;
   const times = slotTimes(h.time, rule);
+  const task = isTask(h);
+  const hasHabitOptions = !task || !!(rule || h.goal || h.reviewPreviousDay || h.checkInStyle);
   return (
-    <div className="fields">
+    <div className="fields plan-fields">
+      {!editing && (
+        <div className="plan-type" role="group" aria-label="Item type">
+          <button type="button" aria-pressed={!task}
+            onClick={() => task && change({ ...h, repeat: "Daily" })}>
+            Habit
+          </button>
+          <button type="button" aria-pressed={task}
+            onClick={() => !task && change({
+              ...h, repeat: "Once", weekdays: undefined, dayInterval: undefined,
+              inDay: undefined, rolling: undefined, goal: undefined,
+              reviewPreviousDay: undefined, checkInStyle: undefined,
+            })}>
+            Task
+          </button>
+        </div>
+      )}
       <label>
-        Habit or task
+        {task ? "Task name" : "Habit name"}
         <input
           autoFocus
           required
           maxLength={160}
           value={h.title}
-          placeholder="What would you like to do?"
+          placeholder={task ? "e.g. Renew subscription" : "e.g. Walking"}
           onChange={(e) => change({ ...h, title: e.target.value })}
         />
       </label>
       <div className="pair">
         <label>
-          Category
-          <select
-            value={h.autoCategory ? "auto" : h.category}
-            onChange={(e) =>
-              change({
-                ...h,
-                autoCategory: e.target.value === "auto",
-                category:
-                  e.target.value === "auto"
-                    ? selected.category
-                    : e.target.value,
-                subcategory: undefined,
-              })
-            }
-          >
-            <option value="auto">
-              Automatic ·{" "}
-              {h.autoCategory ? selected.category : "use task and time"}
-            </option>
-            {categories.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
+          {task ? "Date" : h.reviewPreviousDay ? "First day to track" : "Start date"}
+          <input
+            type="date"
+            required
+            value={h.start}
+            onChange={(e) => change({ ...h, start: e.target.value })}
+          />
         </label>
+        <label>
+          {h.reviewPreviousDay
+            ? "Next-day reminder · IST"
+            : rule
+              ? "First check-in · IST"
+              : task ? "Reminder · IST" : "Check-in · IST"}
+          <input
+            type="time"
+            required={!!rule || !!h.reviewPreviousDay}
+            value={h.time}
+            onChange={(e) => change({ ...h, time: e.target.value })}
+          />
+        </label>
+      </div>
+      {!task && (
         <label>
           Repeat
           <select
@@ -264,12 +285,12 @@ function Fields({
               })
             }
           >
-            {frequencies.map((x) => (
+            {frequencies.filter((x) => x !== "Once").map((x) => (
               <option key={x}>{x}</option>
             ))}
           </select>
         </label>
-      </div>
+      )}
       {h.repeat === "Custom days" && (
         <fieldset>
           <legend>Days of the week</legend>
@@ -302,285 +323,308 @@ function Fields({
           />
         </label>
       )}
-      {h.autoCategory ? (
-        <p className="category-result" aria-live="polite">
-          Suggested category{" "}
-          <strong>
-            {selected.category} → {selected.subcategory}
-          </strong>
-        </p>
-      ) : (
-        <label>
-          Subcategory
-          <select
-            value={selected.subcategory}
-            onChange={(e) => change({ ...h, subcategory: e.target.value })}
-          >
-            {!options.some((t) => t.name === "General") && (
-              <option>General</option>
-            )}
-            {options.map((t) => (
-              <option key={t.name}>{t.name}</option>
-            ))}
-          </select>
-        </label>
-      )}
-      <div className="pair">
-        <label>
-          {h.reviewPreviousDay ? "First day to track" : "Start date"}
-          <input
-            type="date"
-            required
-            value={h.start}
-            onChange={(e) => change({ ...h, start: e.target.value })}
-          />
-        </label>
-        <label>
-          {h.reviewPreviousDay
-            ? "Next-day reminder · IST"
-            : rule
-              ? "First check-in · IST"
-              : "Check-in time · IST"}
-          <input
-            type="time"
-            required={!!rule || !!h.reviewPreviousDay}
-            value={h.time}
-            onChange={(e) => change({ ...h, time: e.target.value })}
-          />
-        </label>
-      </div>
-      <label className="interval-switch">
-        <input
-          type="checkbox"
-          checked={Boolean(h.goal)}
-          disabled={h.checkInStyle === "watched-missed"}
-          onChange={(event) => change({
-            ...h,
-            goal: event.target.checked ? { target: 0, unit: "", period: "Week" } : undefined,
-          })}
-        />
-        Track a numeric goal
-      </label>
-      {h.goal && (
-        <div className="pair">
-          <label>Target
-            <input type="number" required step="any" min="0.000001" max="1000000" placeholder="e.g. 180"
-              value={h.goal.target || ""}
-              onChange={(event) => change({ ...h, goal: { ...h.goal!, target: event.target.valueAsNumber || 0 } })}
-            />
-          </label>
-          <label>Unit
-            <input required maxLength={20} placeholder="e.g. minutes"
-              value={h.goal.unit}
-              onChange={(event) => change({ ...h, goal: { ...h.goal!, unit: event.target.value } })}
-            />
-          </label>
-          <label>Per
-            <select value={h.goal.period}
-              onChange={(event) => change({ ...h, goal: { ...h.goal!, period: event.target.value as (typeof goalPeriods)[number] } })}
-            >
-              {goalPeriods.map((period) => <option key={period}>{period}</option>)}
-            </select>
-          </label>
-        </div>
-      )}
-      {h.goal && <small>For 180 minutes a week, enter 180 as the target and minutes as the unit.</small>}
       <label>
-        Check-in buttons
-        <select
-          value={h.checkInStyle ?? "standard"}
-          onChange={(e) =>
-            change({
-              ...h,
-              checkInStyle:
-                e.target.value === "watched-missed"
-                  ? "watched-missed"
-                  : undefined,
-              goal: e.target.value === "watched-missed" ? undefined : h.goal,
-            })
-          }
-        >
-          <option value="standard">Done / Skip</option>
-          <option value="watched-missed">Watched / Missed</option>
-        </select>
-      </label>
-      {h.checkInStyle === "watched-missed" && (
-        <p className="interval-preview">
-          Missed counts toward your completion rate. Watched logs a lapse.
-        </p>
-      )}
-      <label className="interval-switch">
-        <input
-          type="checkbox"
-          checked={!!h.reviewPreviousDay}
-          disabled={!!rule}
-          onChange={(e) => {
-            const reviewPreviousDay = e.target.checked;
-            const today = indiaDay();
-            const start =
-              !editing &&
-              h.start === (reviewPreviousDay ? today : moveDay(today, -1))
-                ? reviewPreviousDay
-                  ? moveDay(today, -1)
-                  : today
-                : h.start;
-            change({
-              ...h,
-              reviewPreviousDay,
-              start,
-              time: reviewPreviousDay ? h.time || "08:00" : h.time,
-            });
-          }}
+        <span>Note <span className="optional-label">(optional)</span></span>
+        <textarea
+          value={h.planNote ?? ""}
+          maxLength={planNoteLimit}
+          rows={2}
+          onChange={(e) => change({ ...h, planNote: e.target.value })}
         />
-        Review the previous day
       </label>
-      {h.reviewPreviousDay && (
-        <p className="interval-preview">
-          A check-in the next day is saved under the date you’re reviewing.
-        </p>
-      )}
-      <label className="interval-switch">
-        <input
-          type="checkbox"
-          checked={!!rule}
-          disabled={!!h.reviewPreviousDay}
-          onChange={(e) => {
-            if (e.target.checked)
-              change({
-                ...h,
-                time: h.time || "08:00",
-                inDay: { hours: 2, count: 5 },
-                rolling: true,
-              });
-            else {
-              const { inDay, rolling, ...single } = h;
-              change(single);
-            }
-          }}
-        />
-        Repeat within the day
-      </label>
-      {rule && (
-        <>
+      <details className="plan-options">
+        <summary>{task ? "Category and options" : "Category and check-in options"}</summary>
+        <div className="plan-option-fields">
           <label>
-            Calculate next reminder
+            Category
             <select
-              value={h.rolling ? "actual" : "fixed"}
-              onChange={(e) => {
-                const rolling = e.target.value === "actual";
+              value={h.autoCategory ? "auto" : h.category}
+              onChange={(e) =>
                 change({
                   ...h,
-                  rolling,
-                  inDay: rolling
-                    ? {
-                        hours: rule.hours,
-                        count: "count" in rule ? rule.count : 5,
-                      }
-                    : rule,
-                });
-              }}
+                  autoCategory: e.target.value === "auto",
+                  category:
+                    e.target.value === "auto"
+                      ? selected.category
+                      : e.target.value,
+                  subcategory: undefined,
+                })
+              }
             >
-              <option value="fixed">From scheduled times</option>
-              <option value="actual">From last actual check-in</option>
+              <option value="auto">
+                Automatic ·{" "}
+                {h.autoCategory ? selected.category : "use task and time"}
+              </option>
+              {categories.map((x) => (
+                <option key={x}>{x}</option>
+              ))}
             </select>
           </label>
-          <div className="pair">
-            <label>
-              Interval (hours)
-              <input
-                type="number"
-                required
-                min="1"
-                max="12"
-                step="1"
-                value={rule.hours || ""}
-                onChange={(e) =>
-                  change({
-                    ...h,
-                    inDay: { ...rule, hours: Number(e.target.value) },
-                  })
-                }
-              />
-            </label>
-            <label>
-              Stop repeating
-              <select
-                disabled={!!h.rolling}
-                value={"until" in rule ? "until" : "count"}
-                onChange={(e) =>
-                  change({
-                    ...h,
-                    inDay:
-                      e.target.value === "until"
-                        ? { hours: rule.hours, until: times.at(-1) || "18:00" }
-                        : { hours: rule.hours, count: times.length || 2 },
-                  })
-                }
-              >
-                <option value="until">At end time</option>
-                <option value="count">After a number of check-ins</option>
-              </select>
-            </label>
-          </div>
-          {"until" in rule ? (
-            <label>
-              End time · IST
-              <input
-                type="time"
-                required
-                min={h.time}
-                value={rule.until}
-                onChange={(e) =>
-                  change({
-                    ...h,
-                    inDay: { hours: rule.hours, until: e.target.value },
-                  })
-                }
-              />
-            </label>
-          ) : (
-            <label>
-              Check-ins per day
-              <input
-                type="number"
-                required
-                min="2"
-                max="24"
-                step="1"
-                value={rule.count || ""}
-                onChange={(e) =>
-                  change({
-                    ...h,
-                    inDay: { hours: rule.hours, count: Number(e.target.value) },
-                  })
-                }
-              />
-            </label>
-          )}
-          <p
-            className={times.length ? "interval-preview" : "interval-error"}
-            aria-live="polite"
-          >
-            {times.length
-              ? times.length +
-                (h.rolling ? " planned check-ins · " : " check-ins · ") +
-                times.map(displayTime).join(", ")
-              : "Choose an interval and times that fit at least two check-ins before midnight."}
+        {h.autoCategory ? (
+          <p className="category-result" aria-live="polite">
+            Suggested category{" "}
+            <strong>
+              {selected.category} → {selected.subcategory}
+            </strong>
           </p>
-          {h.rolling && (
-            <small>
-              Only the next check-in rings. Recording the actual time moves the
-              remaining reminders. Check-ins that would fall after midnight are
-              omitted for that day.
-            </small>
+        ) : (
+          <label>
+            Subcategory
+            <select
+              value={selected.subcategory}
+              onChange={(e) => change({ ...h, subcategory: e.target.value })}
+            >
+              {!options.some((t) => t.name === "General") && (
+                <option>General</option>
+              )}
+              {options.map((t) => (
+                <option key={t.name}>{t.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
+          {hasHabitOptions && (
+            <>
+              <label className="interval-switch">
+                <input
+                  type="checkbox"
+                  checked={Boolean(h.goal)}
+                  disabled={h.checkInStyle === "watched-missed"}
+                  onChange={(event) => change({
+                    ...h,
+                    goal: event.target.checked ? { target: 0, unit: "", period: "Week" } : undefined,
+                  })}
+                />
+                Track a numeric goal
+              </label>
+              {h.goal && (
+                <div className="pair goal-fields">
+                  <label>Target
+                    <input type="number" required step="any" min="0.000001" max="1000000" placeholder="e.g. 180"
+                      value={h.goal.target || ""}
+                      onChange={(event) => change({ ...h, goal: { ...h.goal!, target: event.target.valueAsNumber || 0 } })}
+                    />
+                  </label>
+                  <label>Unit
+                    <input required maxLength={20} placeholder="e.g. minutes"
+                      value={h.goal.unit}
+                      onChange={(event) => change({ ...h, goal: { ...h.goal!, unit: event.target.value } })}
+                    />
+                  </label>
+                  <label>Per
+                    <select value={h.goal.period}
+                      onChange={(event) => change({ ...h, goal: { ...h.goal!, period: event.target.value as (typeof goalPeriods)[number] } })}
+                    >
+                      {goalPeriods.map((period) => <option key={period}>{period}</option>)}
+                    </select>
+                  </label>
+                </div>
+              )}
+              {h.goal && <small>For 180 minutes a week, enter 180 as the target and minutes as the unit.</small>}
+              <label>
+                Check-in buttons
+                <select
+                  value={h.checkInStyle ?? "standard"}
+                  onChange={(e) =>
+                    change({
+                      ...h,
+                      checkInStyle:
+                        e.target.value === "watched-missed"
+                          ? "watched-missed"
+                          : undefined,
+                      goal: e.target.value === "watched-missed" ? undefined : h.goal,
+                    })
+                  }
+                >
+                  <option value="standard">Done / Skip</option>
+                  <option value="watched-missed">Watched / Missed</option>
+                </select>
+              </label>
+              {h.checkInStyle === "watched-missed" && (
+                <p className="interval-preview">
+                  Missed counts toward your completion rate. Watched logs a lapse.
+                </p>
+              )}
+              <label className="interval-switch">
+                <input
+                  type="checkbox"
+                  checked={!!h.reviewPreviousDay}
+                  disabled={!!rule}
+                  onChange={(e) => {
+                    const reviewPreviousDay = e.target.checked;
+                    const today = indiaDay();
+                    const start =
+                      !editing &&
+                      h.start === (reviewPreviousDay ? today : moveDay(today, -1))
+                        ? reviewPreviousDay
+                          ? moveDay(today, -1)
+                          : today
+                        : h.start;
+                    change({
+                      ...h,
+                      reviewPreviousDay,
+                      start,
+                      time: reviewPreviousDay ? h.time || "08:00" : h.time,
+                    });
+                  }}
+                />
+                Review the previous day
+              </label>
+              {h.reviewPreviousDay && (
+                <p className="interval-preview">
+                  A check-in the next day is saved under the date you’re reviewing.
+                </p>
+              )}
+              <label className="interval-switch">
+                <input
+                  type="checkbox"
+                  checked={!!rule}
+                  disabled={!!h.reviewPreviousDay}
+                  onChange={(e) => {
+                    if (e.target.checked)
+                      change({
+                        ...h,
+                        time: h.time || "08:00",
+                        inDay: { hours: 2, count: 5 },
+                        rolling: true,
+                      });
+                    else {
+                      const { inDay, rolling, ...single } = h;
+                      change(single);
+                    }
+                  }}
+                />
+                Repeat within the day
+              </label>
+              {rule && (
+                <>
+                  <label>
+                    Calculate next reminder
+                    <select
+                      value={h.rolling ? "actual" : "fixed"}
+                      onChange={(e) => {
+                        const rolling = e.target.value === "actual";
+                        change({
+                          ...h,
+                          rolling,
+                          inDay: rolling
+                            ? {
+                                hours: rule.hours,
+                                count: "count" in rule ? rule.count : 5,
+                              }
+                            : rule,
+                        });
+                      }}
+                    >
+                      <option value="fixed">From scheduled times</option>
+                      <option value="actual">From last actual check-in</option>
+                    </select>
+                  </label>
+                  <div className="pair">
+                    <label>
+                      Interval (hours)
+                      <input
+                        type="number"
+                        required
+                        min="1"
+                        max="12"
+                        step="1"
+                        value={rule.hours || ""}
+                        onChange={(e) =>
+                          change({
+                            ...h,
+                            inDay: { ...rule, hours: Number(e.target.value) },
+                          })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Stop repeating
+                      <select
+                        disabled={!!h.rolling}
+                        value={"until" in rule ? "until" : "count"}
+                        onChange={(e) =>
+                          change({
+                            ...h,
+                            inDay:
+                              e.target.value === "until"
+                                ? { hours: rule.hours, until: times.at(-1) || "18:00" }
+                                : { hours: rule.hours, count: times.length || 2 },
+                          })
+                        }
+                      >
+                        <option value="until">At end time</option>
+                        <option value="count">After a number of check-ins</option>
+                      </select>
+                    </label>
+                  </div>
+                  {"until" in rule ? (
+                    <label>
+                      End time · IST
+                      <input
+                        type="time"
+                        required
+                        min={h.time}
+                        value={rule.until}
+                        onChange={(e) =>
+                          change({
+                            ...h,
+                            inDay: { hours: rule.hours, until: e.target.value },
+                          })
+                        }
+                      />
+                    </label>
+                  ) : (
+                    <label>
+                      Check-ins per day
+                      <input
+                        type="number"
+                        required
+                        min="2"
+                        max="24"
+                        step="1"
+                        value={rule.count || ""}
+                        onChange={(e) =>
+                          change({
+                            ...h,
+                            inDay: { hours: rule.hours, count: Number(e.target.value) },
+                          })
+                        }
+                      />
+                    </label>
+                  )}
+                  <p
+                    className={times.length ? "interval-preview" : "interval-error"}
+                    aria-live="polite"
+                  >
+                    {times.length
+                      ? times.length +
+                        (h.rolling ? " planned check-ins · " : " check-ins · ") +
+                        times.map(displayTime).join(", ")
+                      : "Choose an interval and times that fit at least two check-ins before midnight."}
+                  </p>
+                  {h.rolling && (
+                    <small>
+                      Only the next check-in rings. Recording the actual time moves the
+                      remaining reminders. Check-ins that would fall after midnight are
+                      omitted for that day.
+                    </small>
+                  )}
+                </>
+              )}
+            </>
           )}
-        </>
-      )}
+        </div>
+      </details>
     </div>
   );
 }
 function validHabitDetails(habit: Habit) {
-  return slotTimes(habit.time, habit.inDay).length > 0 &&
+  const interval = habit.dayInterval ?? 0;
+  return Boolean(habit.title.trim() && habit.start) &&
+    (habit.planNote?.length ?? 0) <= planNoteLimit &&
+    slotTimes(habit.time, habit.inDay).length > 0 &&
+    (habit.repeat !== "Every N days" || (Number.isInteger(interval) && interval >= 2 && interval <= 365)) &&
     (habit.repeat !== "Custom days" || Boolean(habit.weekdays?.length)) &&
     (!habit.goal || (validQuantity(habit.goal.target) && validUnit(habit.goal.unit)));
 }
@@ -626,10 +670,17 @@ export default function App() {
     return () => window.removeEventListener("storage", onJournalSwitch);
   }, []);
   const journal = useMemo(() => indexJournal(events), [events]);
+  const savedHabits = useMemo(
+    () => journal.current.filter((item) => !item.archived && !isTask(item)),
+    [journal],
+  );
+  const tasks = useMemo(() => journal.taskRows(), [journal]);
+  const openTasks = tasks.filter((row) => row.status === "Pending");
+  const closedTasks = tasks.filter((row) => row.status !== "Pending").reverse();
   const [tab, setTab] = useState("Planner"),
     [day, setDay] = useState(indiaDay),
     [now, setNow] = useState(() => new Date()),
-    [view, setView] = useState("Scheduled"),
+    [view, setView] = useState<PlannerView>("Scheduled"),
     [draft, setDraft] = useState<Habit | null>(null),
     [editing, setEditing] = useState(false),
     [prompt, setPrompt] = useState(""),
@@ -881,11 +932,105 @@ export default function App() {
     }
     return false;
   }
+  const renderScheduledRow = (r: Row, showTaskDate = false) => (
+      <div
+        className="habitrow scheduled-habit"
+        key={r.id + r.day + r.slot}
+      >
+        {r.checkInStyle !== "watched-missed" && (
+          <button
+            aria-label={
+              (r.status === "Done" ? "Reopen " : "Complete ") +
+              r.title +
+              (r.inDay ? " at " + displayTime(r.time) : "")
+            }
+            disabled={
+              busy ||
+              reminderDay(r) > today ||
+              (!!r.rolling && r.status === "Pending" && !r.next)
+            }
+            className={
+              "check " + (r.status === "Done" ? "checked" : "")
+            }
+            onClick={() =>
+              mark(r, r.status === "Done" ? "Pending" : "Done")
+            }
+          >
+            <span className="check-mark">
+              {r.status === "Done" && <Check size={15} />}
+            </span>
+          </button>
+        )}
+        <Badge cat={r.category} />
+        <div className="stretch">
+          <b>{r.title}</b>
+          <small>
+            {showTaskDate && displayDay(reminderDay(r), { month: "short", day: "numeric", year: "numeric" }) + " · "}
+            {r.outsideDay ? "Outside today" : displayTime(r.time)}
+            {isTask(r) ? (showTaskDate ? "" : " · Task") : " · " + r.repeat}
+            {r.actualTime && r.rolling
+              ? " · Recorded at " + displayTime(r.actualTime)
+              : ""}
+            {r.rolling &&
+            r.status === "Pending" &&
+            !r.next &&
+            !r.outsideDay
+              ? " · Estimated"
+              : ""}
+            {r.reviewPreviousDay &&
+              " · For " +
+                displayDay(r.day, {
+                  month: "short",
+                  day: "numeric",
+                })}
+            {r.status !== "Pending" &&
+            r.checkInStyle === "watched-missed"
+              ? " · " + checkInLabel(r, r.status)
+              : r.status === "Skipped"
+                ? " · Skipped"
+                : ""}
+          </small>
+          {r.planNote && <small className="plan-note">{r.planNote}</small>}
+          {r.checkInStyle === "watched-missed" &&
+            (r.status === "Pending" ? (
+              <CheckInButtons
+                row={r}
+                disabled={busy || reminderDay(r) > today || !r.next}
+                onMark={mark}
+              />
+            ) : (
+              <button
+                type="button"
+                className="linkbtn reopen-check-in"
+                disabled={busy || reminderDay(r) > today}
+                onClick={() => mark(r, "Pending")}
+              >
+                Reopen
+              </button>
+            ))}
+        </div>
+        <button
+          className="iconbtn"
+          aria-label={"Edit " + r.title}
+          onClick={() =>
+            edit(
+              journal.current.find((h) => h.id === r.id) || r,
+            )
+          }
+        >
+          <Ellipsis />
+        </button>
+      </div>
+  );
   async function submitDraft(e: FormEvent) {
     e.preventDefault();
     if (draft && !validHabitDetails(draft)) return;
     if (draft && (await save([planChange(draft)]))) {
-      setToast(editing ? "Habit updated" : "Added to your planner");
+      const task = isTask(draft);
+      setToast(editing ? (task ? "Task updated" : "Habit updated") : "Added to your planner");
+      if (!editing && tab === "Planner" && view !== "Scheduled") {
+        setView(task ? "Tasks" : "All habits");
+      }
       if (turns.at(-1)?.reply.edit?.id === draft.id) finishReview();
       setDraft(null);
     }
@@ -1048,6 +1193,7 @@ export default function App() {
         document.getElementById("check-ins")?.scrollIntoView(),
       );
     if (params.get("view") === "habits") setView("All habits");
+    if (params.get("view") === "tasks") setView("Tasks");
     if ("serviceWorker" in navigator)
       navigator.serviceWorker
         .register("/sw.js", { updateViaCache: "none" })
@@ -1278,11 +1424,11 @@ export default function App() {
           </div>
           <button
             className="primary"
-            onClick={() => (tab === "Analytics" ? exportExcel() : newDraft())}
+            onClick={() => (tab === "Analytics" ? exportExcel() : newDraft(view === "Tasks" ? { repeat: "Once" } : undefined))}
             disabled={exporting || busy}
           >
             {tab === "Analytics" ? <Download size={17} /> : <Plus size={18} />}{" "}
-            {tab === "Analytics" ? "Export Excel" : "Add habit"}
+            {tab === "Analytics" ? "Export Excel" : "Add habit or task"}
           </button>
         </div>
         {error && (
@@ -1314,25 +1460,24 @@ export default function App() {
               <section
                 id="habit-schedule"
                 className="card schedule"
-                data-list-view={view === "All habits" ? "all" : "scheduled"}
-                aria-label="Habit schedule"
+                aria-label="Planner schedule"
               >
                 <div className="row schedule-head">
                   <div>
                     {iconTitle(CalendarDays, "Schedule")}
                     <h2>
-                      <span className="desktop-label">My habits</span>
+                      <span className="desktop-label">My planner</span>
                       <span className="phone-label">Planner</span>
                     </h2>
                   </div>
-                  {weekControls}
+                  {view === "Scheduled" && weekControls}
                 </div>
                 <div
                   className="phone-list-switch"
                   role="group"
-                  aria-label="Habit list"
+                  aria-label="Planner list"
                 >
-                  {["Scheduled", "All habits"].map((mode) => (
+                  {plannerViews.map((mode) => (
                     <button
                       key={mode}
                       aria-pressed={view === mode}
@@ -1342,13 +1487,13 @@ export default function App() {
                     </button>
                   ))}
                 </div>
-                {week}
+                {view === "Scheduled" && week}
                 <div className="row listhead">
                   <h3>
-                    {view === "All habits"
-                      ? "All habits"
+                    {view !== "Scheduled"
+                      ? view
                       : day === today
-                        ? "Today’s habits"
+                        ? "Today’s schedule"
                         : displayDay(day, {
                             weekday: "long",
                             month: "short",
@@ -1356,106 +1501,16 @@ export default function App() {
                           })}
                   </h3>
                   <select
-                    aria-label="Habit list"
+                    aria-label="Planner list"
                     value={view}
-                    onChange={(e) => setView(e.target.value)}
+                    onChange={(e) => setView(e.target.value as PlannerView)}
                   >
-                    <option>Scheduled</option>
-                    <option>All habits</option>
+                    {plannerViews.map((mode) => <option key={mode}>{mode}</option>)}
                   </select>
                 </div>
                 {view === "Scheduled" ? (
                   rows.length ? (
-                    rows.map((r) => (
-                      <div
-                        className="habitrow scheduled-habit"
-                        key={r.id + r.day + r.slot}
-                      >
-                        {r.checkInStyle !== "watched-missed" && (
-                          <button
-                            aria-label={
-                              (r.status === "Done" ? "Reopen " : "Complete ") +
-                              r.title +
-                              (r.inDay ? " at " + displayTime(r.time) : "")
-                            }
-                            disabled={
-                              busy ||
-                              day > today ||
-                              (!!r.rolling && r.status === "Pending" && !r.next)
-                            }
-                            className={
-                              "check " + (r.status === "Done" ? "checked" : "")
-                            }
-                            onClick={() =>
-                              mark(r, r.status === "Done" ? "Pending" : "Done")
-                            }
-                          >
-                            <span className="check-mark">
-                              {r.status === "Done" && <Check size={15} />}
-                            </span>
-                          </button>
-                        )}
-                        <Badge cat={r.category} />
-                        <div className="stretch">
-                          <b>{r.title}</b>
-                          <small>
-                            {r.outsideDay
-                              ? "Outside today"
-                              : displayTime(r.time)}{" "}
-                            · {r.repeat}
-                            {r.actualTime && r.rolling
-                              ? " · Recorded at " + displayTime(r.actualTime)
-                              : ""}
-                            {r.rolling &&
-                            r.status === "Pending" &&
-                            !r.next &&
-                            !r.outsideDay
-                              ? " · Estimated"
-                              : ""}
-                            {r.reviewPreviousDay &&
-                              " · For " +
-                                displayDay(r.day, {
-                                  month: "short",
-                                  day: "numeric",
-                                })}
-                            {r.status !== "Pending" &&
-                            r.checkInStyle === "watched-missed"
-                              ? " · " + checkInLabel(r, r.status)
-                              : r.status === "Skipped"
-                                ? " · Skipped"
-                                : ""}
-                          </small>
-                          {r.checkInStyle === "watched-missed" &&
-                            (r.status === "Pending" ? (
-                              <CheckInButtons
-                                row={r}
-                                disabled={busy || day > today || !r.next}
-                                onMark={mark}
-                              />
-                            ) : (
-                              <button
-                                type="button"
-                                className="linkbtn reopen-check-in"
-                                disabled={busy || day > today}
-                                onClick={() => mark(r, "Pending")}
-                              >
-                                Reopen
-                              </button>
-                            ))}
-                        </div>
-                        <button
-                          className="iconbtn"
-                          aria-label={"Edit " + r.title}
-                          onClick={() =>
-                            edit(
-                              journal.current.find((h) => h.id === r.id) || r,
-                            )
-                          }
-                        >
-                          <Ellipsis />
-                        </button>
-                      </div>
-                    ))
+                    rows.map((row) => renderScheduledRow(row))
                   ) : (
                     <div className="empty">
                       <span className="empty-icon">
@@ -1464,15 +1519,15 @@ export default function App() {
                       <p>
                         {state === "Connecting"
                           ? "Loading your journal…"
-                          : `No habits scheduled for ${day === today ? "today" : "this day"}.`}
+                          : `Nothing scheduled for ${day === today ? "today" : "this day"}.`}
                       </p>
                       {state === "Cloud synced" &&
                         (journal.current.some((h) => !h.archived) ? (
                           <button
                             className="linkbtn"
-                            onClick={() => setView("All habits")}
+                            onClick={() => setView(savedHabits.length ? "All habits" : "Tasks")}
                           >
-                            See all saved habits
+                            {savedHabits.length ? "See all saved habits" : "See tasks"}
                           </button>
                         ) : (
                           <button
@@ -1484,10 +1539,22 @@ export default function App() {
                         ))}
                     </div>
                   )
-                ) : journal.current.filter((h) => !h.archived).length ? (
-                  journal.current
-                    .filter((h) => !h.archived)
-                    .map((h) => (
+                ) : view === "Tasks" ? (
+                  <>
+                    {openTasks.length > 0 ? (
+                      openTasks.map((row) => renderScheduledRow(row, true))
+                    ) : (
+                      <p className="empty">{state === "Connecting" ? "Loading your journal…" : "No open tasks."}</p>
+                    )}
+                    {closedTasks.length > 0 && (
+                      <details className="closed-tasks">
+                        <summary>Closed tasks ({closedTasks.length})</summary>
+                        {closedTasks.map((row) => renderScheduledRow(row, true))}
+                      </details>
+                    )}
+                  </>
+                ) : savedHabits.length ? (
+                  savedHabits.map((h) => (
                       <button
                         className="habitrow wide"
                         key={h.id}
@@ -1504,6 +1571,7 @@ export default function App() {
                             {displayTime(h.time)}
                             {h.reviewPreviousDay && " · Reviews previous day"}
                           </small>
+                          {h.planNote && <small className="plan-note">{h.planNote}</small>}
                         </div>
                         <SquarePen size={17} />
                       </button>
@@ -1696,7 +1764,7 @@ export default function App() {
             </div>
             <div className="analyticshead activity-filter">
               <label>
-                Habit
+                Habit or task
                 <select
                   value={activityHabit}
                   onChange={(event) => {
@@ -1705,7 +1773,7 @@ export default function App() {
                     setLimit(50);
                   }}
                 >
-                  <option value="">All habits</option>
+                  <option value="">All activities</option>
                   {[...journal.current]
                     .sort((a, b) => a.title.localeCompare(b.title))
                     .map((habit) => (
@@ -1759,7 +1827,7 @@ export default function App() {
                 <table role="table">
                   <thead role="rowgroup">
                     <tr role="row">
-                      {["Date", "Habit", "Category", "Reminder", "Status"].map(
+                      {["Date", "Habit or task", "Category", "Reminder", "Status"].map(
                         (h) => (
                           <th role="columnheader" key={h}>
                             {h}
@@ -1969,16 +2037,11 @@ export default function App() {
       )}
       {draft && (
         <Modal
-          title={editing ? "Edit habit" : "Add a habit"}
+          title={editing ? (isTask(draft) ? "Edit task" : "Edit habit") : "Add to planner"}
           close={() => setDraft(null)}
         >
-          <form onSubmit={submitDraft}>
+          <form className="plan-form" onSubmit={submitDraft}>
             <Fields h={draft} change={setDraft} editing={editing} />
-            <p className="hint">
-              <Bell size={16} /> In-app prompts appear after the check-in time
-              passes. For background reminders, enable sound alerts in Check-in
-              chat.
-            </p>
             <div className="modalactions">
               {editing && draft.time && !draft.rolling && (
                 <button
@@ -1991,14 +2054,14 @@ export default function App() {
                     );
                   }}
                 >
-                  <CalendarPlus size={16} /> Calendar reminder
+                  <CalendarPlus size={16} /> Add to calendar
                 </button>
               )}
               <button
                 className="primary"
                 disabled={busy || !validHabitDetails(draft)}
               >
-                {busy ? "Saving…" : "Save habit"}
+                {busy ? "Saving…" : isTask(draft) ? "Save task" : "Save habit"}
               </button>
             </div>
             {editing && (
@@ -2009,11 +2072,11 @@ export default function App() {
                 onClick={async () => {
                   if (await save([planChange({ ...draft, archived: true })])) {
                     setDraft(null);
-                    setToast("Habit archived. Earlier days remain in history.");
+                    setToast((isTask(draft) ? "Task" : "Habit") + " archived. Earlier days remain in history.");
                   }
                 }}
               >
-                Archive habit
+                {isTask(draft) ? "Archive task" : "Archive habit"}
               </button>
             )}
           </form>
@@ -2030,7 +2093,7 @@ export default function App() {
                 setProposals([]);
                 setPrompt("");
                 finishReview();
-                setToast("Plan added to your habits");
+                setToast("Plan added to your planner");
               }
             }}
           >
@@ -2051,7 +2114,7 @@ export default function App() {
               }
             >
               Add{" "}
-              {proposals.length === 1 ? "habit" : proposals.length + " habits"}
+              {proposals.length === 1 ? (isTask(proposals[0]) ? "task" : "habit") : proposals.length + " items"}
             </button>
           </form>
         </Modal>

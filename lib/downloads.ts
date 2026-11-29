@@ -11,6 +11,7 @@ import {
   moveDay,
   scheduled,
   reminderDay,
+  isTask,
 } from "./habits";
 const xml = (x: unknown) =>
   String(x ?? "")
@@ -52,6 +53,8 @@ export function workbook(rows: Row[], events: Entry[], habits: Habit[]) {
           "Subcategory",
           "Amount",
           "Unit",
+          "Type",
+          "Plan note",
         ],
         ...rows.map((r) => [
           r.day,
@@ -68,6 +71,8 @@ export function workbook(rows: Row[], events: Entry[], habits: Habit[]) {
             classification({ ...r, autoCategory: false }).subcategory,
           r.measurement?.value ?? "",
           r.measurement?.unit ?? "",
+          isTask(r) ? "Task" : "Habit",
+          r.planNote ?? "",
         ]),
       ],
     },
@@ -86,6 +91,8 @@ export function workbook(rows: Row[], events: Entry[], habits: Habit[]) {
           "Goal",
           "Goal unit",
           "Goal period",
+          "Type",
+          "Note",
         ],
         ...habits.map((h) => [
           h.title,
@@ -99,6 +106,8 @@ export function workbook(rows: Row[], events: Entry[], habits: Habit[]) {
           h.goal?.target ?? "",
           h.goal?.unit ?? "",
           h.goal?.period ?? "",
+          isTask(h) ? "Task" : "Habit",
+          h.planNote ?? "",
         ]),
       ],
     },

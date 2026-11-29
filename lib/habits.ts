@@ -4,6 +4,7 @@ export { categories } from "./categories";
 export const frequencies = ["Daily", "Weekdays", "Weekly", "Custom days", "Every N days", "Once"] as const;
 export const weekdayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export const goalPeriods = ["Day", "Week", "Month"] as const;
+export const planNoteLimit = 1000;
 export type HabitGoal = { target: number; unit: string; period: (typeof goalPeriods)[number] };
 export type Measurement = { value: number; unit: string };
 export function validQuantity(value: unknown): value is number {
@@ -15,6 +16,7 @@ export function validUnit(unit: unknown): unit is string {
 export type Habit = {
   id: string;
   title: string;
+  planNote?: string;
   category: string;
   subcategory?: string;
   autoCategory?: boolean;
@@ -30,6 +32,7 @@ export type Habit = {
   reviewPreviousDay?: boolean;
   checkInStyle?: "watched-missed";
 };
+export const isTask = (item: Pick<Habit, "repeat">) => item.repeat === "Once";
 export type CheckIn = {
   status: string;
   note: string;
@@ -184,30 +187,31 @@ export function indexJournal(entries: Entry[]) {
       byDay.get(key)!.set(mark.slot || "", { ...mark, actualTime });
     }
   }
+  const rowsForPlan = (versions: Entry[], day: string): Row[] => {
+    const event = versions.findLast((v) => v.day <= day);
+    if (!event) return [];
+    const latestPlan = versions.at(-1)!.payload as Habit;
+    const marks = byDay.get(latestPlan.id + day) || new Map<string, CheckIn>();
+    let recordedPlan = event.payload as Habit;
+    if (isTask(recordedPlan) && isTask(latestPlan) && !latestPlan.archived && latestPlan.start !== day) {
+      if (![...marks.values()].some((mark) => mark.status !== "Pending")) return [];
+      const historical = versions.findLast((version) =>
+        version.day <= day && scheduled(version.payload as Habit, day));
+      if (historical) recordedPlan = historical.payload as Habit;
+    }
+    const h = { ...recordedPlan, checkInStyle: latestPlan.checkInStyle };
+    const yesterday = byDay.get(h.id + moveDay(day, -1));
+    const previousActual = yesterday
+      ? Array.from(yesterday.values())
+          .filter((v) => v.status === "Done" && v.actualTime)
+          .map((v) => v.actualTime!)
+          .sort()
+          .at(-1)
+      : undefined;
+    return rowsForHabit(h, day, marks, previousActual);
+  };
   const rows = (day: string): Row[] =>
-    Array.from(plans.values())
-      .flatMap((versions) => {
-        const event = versions.findLast((v) => v.day <= day);
-        if (!event) return [];
-        const recordedPlan = event.payload as Habit;
-        const latestPlan = versions.at(-1)!.payload as Habit;
-        const h = { ...recordedPlan, checkInStyle: latestPlan.checkInStyle };
-        const yesterday = byDay.get(h.id + moveDay(day, -1));
-        const previousActual = yesterday
-          ? Array.from(yesterday.values())
-              .filter((v) => v.status === "Done" && v.actualTime)
-              .map((v) => v.actualTime!)
-              .sort()
-              .at(-1)
-          : undefined;
-        return rowsForHabit(
-          h,
-          day,
-          byDay.get(h.id + day) || new Map(),
-          previousActual,
-        );
-      })
-      .sort(byTime);
+    Array.from(plans.values()).flatMap((versions) => rowsForPlan(versions, day)).sort(byTime);
   const checkIns = (day: string): Row[] =>
     [
       ...rows(day).filter((r) => !r.reviewPreviousDay),
@@ -217,10 +221,17 @@ export function indexJournal(entries: Entry[]) {
     plans.values(),
     (v) => v[v.length - 1].payload as Habit,
   );
+  const taskRows = () => current
+    .filter((item) => isTask(item) && !item.archived)
+    .flatMap((task) => rowsForPlan(plans.get(task.id)!, task.start).filter(isTask)
+      .map((row) => ({ ...row, title: task.title, planNote: task.planNote })))
+    .filter((row) => !row.outsideDay)
+    .sort((a, b) => reminderDay(a).localeCompare(reminderDay(b)) || byTime(a, b));
   return {
     rows,
     checkIns,
     current,
+    taskRows,
     first: entries
       .filter((e) => e.kind === "plan")
       .reduce((s, e) => (s < e.day ? s : e.day), indiaDay()),

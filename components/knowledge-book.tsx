@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { BookOpen, Search } from "lucide-react";
 import { guide, classification } from "@/lib/categories";
-import type { Habit } from "@/lib/habits";
+import { isTask, type Habit } from "@/lib/habits";
 
 export function KnowledgeBook({ habits }: { habits: Habit[] }) {
   const [search, setSearch] = useState("");
   const query = search.trim().toLowerCase();
   const active = habits
-    .filter((h) => !h.archived)
+    .filter((h) => !h.archived && !isTask(h))
     .map((h) => ({ ...h, ...classification(h) }));
   const sections = guide
     .map((section) => {

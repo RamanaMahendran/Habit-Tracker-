@@ -15,6 +15,8 @@ import {
   goalPeriods,
   validQuantity,
   validUnit,
+  planNoteLimit,
+  isTask,
 } from "@/lib/habits";
 export const dynamic = "force-dynamic";
 const reply = (x: unknown, status = 200) =>
@@ -55,6 +57,7 @@ async function restoreBackup(user: string, events: unknown) {
     if (entry.kind === "plan") {
       if (value.id !== entry.habit || typeof value.title !== "string" ||
           !value.title.trim() || value.title.length > 160 || !date(value.start) ||
+          (value.planNote !== undefined && (typeof value.planNote !== "string" || value.planNote.length > planNoteLimit)) ||
           !frequencies.includes(value.repeat) || !categories.includes(value.category) ||
           typeof value.time !== "string" || (value.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.time)) ||
           (value.inDay && !slotTimes(value.time, value.inDay).length) ||
@@ -190,6 +193,7 @@ export async function POST(req: Request) {
         typeof h.title !== "string" ||
         !h.title.trim() ||
         h.title.length > 160 ||
+        (h.planNote !== undefined && (typeof h.planNote !== "string" || h.planNote.length > planNoteLimit)) ||
         !date(h.start) ||
         (h.checkInStyle !== undefined && h.checkInStyle !== "watched-missed") ||
         (h.reviewPreviousDay !== undefined &&
@@ -218,14 +222,17 @@ export async function POST(req: Request) {
         return reply({ error: "Check the habit details." }, 400);
       const last = await env
         .DB!.prepare(
-          "SELECT seq FROM habit_journal WHERE owner=? AND habit=? AND kind='plan' LIMIT 1",
+          "SELECT payload FROM habit_journal WHERE owner=? AND habit=? AND kind='plan' ORDER BY seq DESC LIMIT 1",
         )
         .bind(user, e.habit)
-        .first();
-      day = last ? today : h.start < today ? h.start : today;
+        .first<{ payload: string }>();
+      const previous = last ? JSON.parse(last.payload) as Habit : undefined;
+      const movedTask = !h.archived && isTask(h) && previous && isTask(previous) && previous.start !== h.start;
+      day = (!previous || movedTask) && h.start < today ? h.start : today;
       data = {
         id: e.habit,
         title: h.title.trim(),
+        ...(h.planNote?.trim() ? { planNote: h.planNote.trim() } : {}),
         ...classification(h),
         autoCategory: h.autoCategory === true,
         start: h.start,

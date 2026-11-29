@@ -621,6 +621,71 @@ dialog::backdrop {
   color: #45584a;
   font-weight: 600;
 }
+.plan-fields {
+  gap: 9px;
+  margin: 10px 0 12px;
+}
+.plan-fields .pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.plan-fields .goal-fields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.plan-fields textarea {
+  min-width: 0;
+  min-height: 48px;
+  padding: 7px 10px;
+  border: 1px solid #cfd9cc;
+  border-radius: 8px;
+  resize: vertical;
+}
+.optional-label {
+  color: var(--muted);
+  font-weight: 400;
+}
+.plan-type {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
+  background: #eff3ed;
+}
+.plan-type button {
+  flex: 1;
+  min-height: 38px;
+  border-radius: 7px;
+  font-weight: 650;
+}
+.plan-type button[aria-pressed="true"] {
+  background: var(--forest);
+  color: #fff;
+}
+.plan-options > summary,
+.closed-tasks > summary {
+  padding: 9px 0;
+  cursor: pointer;
+  color: var(--forest);
+  font-weight: 650;
+}
+.plan-option-fields {
+  display: grid;
+  gap: 9px;
+  padding-top: 6px;
+}
+.closed-tasks {
+  border-top: 1px solid var(--line);
+}
+.habitrow .plan-note {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
 input,
 select {
   border: 1px solid #cfd9cc;
@@ -1455,9 +1520,12 @@ footer {
     font-weight: 650;
     letter-spacing: 0;
   }
-  .schedule[data-list-view="all"] .week-controls,
-  .schedule[data-list-view="all"] .week {
-    display: none;
+  .plan-type button {
+    min-height: 42px;
+  }
+  .plan-fields input[type="date"],
+  .plan-fields input[type="time"] {
+    width: 100%;
   }
   .week-controls .iconbtn,
   .week-controls .week-today {
