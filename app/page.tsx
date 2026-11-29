@@ -65,6 +65,7 @@ import {
   type ProductivityArea,
 } from "@/lib/productivity";
 import { ProgressDashboard } from "@/components/daily-progress";
+import { AndroidUpdate } from "@/components/android-update";
 import { classification, topics } from "@/lib/categories";
 import { slotTimes, messageTime } from "@/lib/interval";
 import {
@@ -1065,7 +1066,7 @@ export default function App() {
       setAvailable(next.version === release.version ? "" : next.version);
       setUpdateMessage(
         next.version === release.version
-          ? "You’re running the latest version."
+          ? "The web version is up to date."
           : "A new version is ready.",
       );
     } catch {
@@ -1797,19 +1798,14 @@ export default function App() {
       )}
       {updates && (
         <Modal title="App updates" close={() => setUpdates(false)}>
-          <p className="update-info">Habit Grove {release.version}</p>
+          <p className="update-info">Web version {release.version}</p>
           <p>{checking ? "Checking for updates…" : updateMessage}</p>
           {available && (
             <button className="primary" onClick={() => location.reload()}>
               Update now
             </button>
           )}
-          {!android && (
-            <div className="installinfo">
-              <a href="/android/habit-grove.apk" download>Download Habit Grove for Android 14+</a>
-              <p>Open your existing journal with its recovery code to keep your habits.</p>
-            </div>
-          )}
+          <AndroidUpdate android={android} version={release.androidVersion} />
           {!installed && !android && (
             <div className="installinfo">
               <h3>Install on your phone</h3>

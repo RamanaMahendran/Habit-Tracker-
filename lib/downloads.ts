@@ -2,6 +2,7 @@ import { checkInLabel } from "./check-in-labels";
 import { classification } from "./categories";
 import { slotTimes } from "./interval";
 import { zipSync, strToU8 } from "fflate";
+import { saveAndroidFile } from "./android-bridge";
 import {
   type Row,
   type Habit,
@@ -22,15 +23,9 @@ export function saveFile(data: BlobPart, type: string, name: string) {
   const blob = new Blob([data], { type });
   const android = window.habitGroveAndroid;
   if (android) {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const base64 = String(reader.result).split(",", 2)[1];
-      android.request("saveFile", { base64, type, name }).catch((error: Error) => {
-        window.alert(error.message);
-      });
-    };
-    reader.onerror = () => window.alert("Could not read the export.");
-    reader.readAsDataURL(blob);
+    saveAndroidFile(android, blob, name).catch((error: Error) => {
+      window.alert(error.message);
+    });
     return;
   }
   const a = document.createElement("a");

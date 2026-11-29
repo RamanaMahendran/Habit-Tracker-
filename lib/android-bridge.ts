@@ -4,6 +4,26 @@ import { useEffect, useState } from "react";
 export type AndroidBridge = {
   request<T = void>(action: string, args?: Record<string, unknown>): Promise<T>;
 };
+
+export async function saveAndroidFile(
+  android: AndroidBridge,
+  file: Blob,
+  name: string,
+) {
+  const base64 = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const data = String(reader.result).split(",", 2)[1];
+      if (data !== undefined) resolve(data);
+      else reject(new Error("Could not read the file."));
+    };
+    reader.onerror = () => reject(new Error("Could not read the file."));
+    reader.onabort = () => reject(new Error("The file read was cancelled."));
+    reader.readAsDataURL(file);
+  });
+  await android.request("saveFile", { base64, type: file.type, name });
+}
+
 export const androidReady = "habit-grove-android-ready";
 
 declare global {
