@@ -1155,7 +1155,8 @@ footer {
   padding: 6px 8px;
   border-radius: 8px;
 }
-.header-tools button:hover {
+.header-tools button:hover,
+.header-tools button[aria-current="page"] {
   background: #edf3e9;
 }
 .planner-summary {
@@ -1311,9 +1312,11 @@ footer {
     gap: 2px;
   }
   .header-tools button {
+    min-width: 44px;
     min-height: 44px;
     gap: 4px;
     padding: 5px 8px;
+    justify-content: center;
   }
   .header-tools svg {
     display: block;
@@ -1576,10 +1579,12 @@ footer {
   }
 }
 
-@media (max-width: 350px) {
+@media (max-width: 390px) {
   .header-tools button {
-    padding: 5px;
+    padding-inline: 5px;
   }
+}
+@media (max-width: 350px) {
   .header-tools svg {
     display: none;
   }

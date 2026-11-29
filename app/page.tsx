@@ -86,10 +86,9 @@ import { journalFetch, onJournalSwitch } from "@/lib/journal-key";
 import { useAndroidBridge, useAndroidReminderSync } from "@/lib/android-bridge";
 import { WalkingPerformance, isWalkingHabit } from "@/components/walking-performance";
 
-const tabs: { name: string; shortName?: string; icon: LucideIcon }[] = [
+const tabs: { name: string; icon: LucideIcon }[] = [
   { name: "Planner", icon: CalendarDays },
   { name: "Analytics", icon: ChartNoAxesColumnIncreasing },
-  { name: "Knowledge Book", shortName: "Guide", icon: BookOpen },
 ];
 const icons: Record<string, typeof Leaf> = {
   Health: HeartPulse,
@@ -1171,7 +1170,7 @@ export default function App() {
             Habit Grove
           </button>
           <nav aria-label="Main views">
-            {tabs.map(({ name, shortName, icon: I }) => (
+            {tabs.map(({ name, icon: I }) => (
               <button
                 key={name}
                 aria-label={name}
@@ -1180,10 +1179,7 @@ export default function App() {
                 onClick={() => nav(name)}
               >
                 <I size={17} />
-                <span className={shortName ? "desktop-label" : undefined}>
-                  {name}
-                </span>
-                {shortName && <span className="phone-label">{shortName}</span>}
+                <span>{name}</span>
               </button>
             ))}
           </nav>
@@ -1207,6 +1203,13 @@ export default function App() {
               <span className="phone-label">
                 {available ? "Update" : "Updates"}
               </span>
+            </button>
+            <button
+              aria-current={tab === "Knowledge Book" ? "page" : undefined}
+              onClick={() => nav("Knowledge Book")}
+            >
+              <BookOpen size={15} />
+              <span>Guide</span>
             </button>
           </div>
         </div>
