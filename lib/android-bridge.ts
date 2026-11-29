@@ -47,8 +47,14 @@ export function useAndroidReminderSync(
   android: AndroidBridge | undefined,
   deadlines: number[] | null,
 ) {
+  const schedule = deadlines === null ? null : JSON.stringify(deadlines);
   useEffect(() => {
-    if (!android || !deadlines) return;
-    android.request("syncReminders", { deadlines }).catch(() => {});
-  }, [android, deadlines]);
+    if (!android || schedule === null) return;
+    const sync = () => {
+      android.request("syncReminders", { deadlines: JSON.parse(schedule) }).catch(() => {});
+    };
+    sync();
+    window.addEventListener("habit-grove-android-resumed", sync);
+    return () => window.removeEventListener("habit-grove-android-resumed", sync);
+  }, [android, schedule]);
 }

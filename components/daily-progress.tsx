@@ -22,6 +22,7 @@ import { minutes } from "@/lib/interval";
 import { categories, timeBand } from "@/lib/categories";
 import type { AndroidBridge } from "@/lib/android-bridge";
 import {
+  isMinuteUnit,
   isWalkingHabit,
   WalkingPerformance,
 } from "@/components/walking-performance";
@@ -255,10 +256,13 @@ export function ProgressDashboard({
     [start, end, period, scheduled],
   );
   const done = scheduled.filter((r) => r.status === "Done").length;
-  const tracked = goal ? scheduled.reduce((total, row) =>
-    row.measurement?.unit.toLocaleLowerCase() === goal.unit.toLocaleLowerCase()
-      ? total + row.measurement.value
-      : total, 0) : 0;
+  const tracked = goal ? scheduled.reduce((total, row) => {
+    const amount = row.measurement;
+    if (!amount) return total;
+    const sameUnit = amount.unit.toLocaleLowerCase() === goal.unit.toLocaleLowerCase();
+    const walkingMinutes = walkingSelected && isMinuteUnit(amount.unit) && isMinuteUnit(goal.unit);
+    return sameUnit || walkingMinutes ? total + amount.value : total;
+  }, 0) : 0;
   const matchingGoalPeriod = goal && {
     Day: "Day",
     Week: "1 week",

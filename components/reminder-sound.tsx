@@ -168,7 +168,7 @@ function AndroidAlertSettings({ android }: { android: AndroidBridge }) {
       </div>
       <small role="status">{message || (status?.enabled && !status.exact
         ? "Allow Alarms & reminders in Android settings for alerts at the scheduled time."
-        : "Scheduled alerts use a classic electronic tone with vibration.")}</small>
+        : "Timed habits are scheduled to alert 10 minutes early with a classic tone and vibration.")}</small>
     </section>
   );
 }

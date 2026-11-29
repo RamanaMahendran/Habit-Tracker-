@@ -56,7 +56,7 @@ import {
   blank,
   indexJournal,
   isOverdue,
-  reminderAt,
+  advanceReminderAt,
   reminderDay,
   type Row,
   type Habit,
@@ -93,7 +93,7 @@ import { notificationActionsPreference, syncNotificationActions } from "@/lib/no
 import { useJournal } from "@/lib/use-journal";
 import type { Change } from "@/lib/journal-storage";
 import { useAndroidBridge, useAndroidReminderSync } from "@/lib/android-bridge";
-import { isWalkingHabit } from "@/components/walking-performance";
+import { isMinuteUnit, isWalkingHabit } from "@/components/walking-performance";
 
 const tabs: { name: string; icon: LucideIcon }[] = [
   { name: "Planner", icon: CalendarDays },
@@ -650,6 +650,7 @@ export default function App() {
     time: string;
     note: string;
     amount?: string;
+    unit?: string;
   } | null>(null);
   const [recordError, setRecordError] = useState("");
   const today = indiaDay(now),
@@ -660,15 +661,18 @@ export default function App() {
     done = scheduled.filter((r) => r.status === "Done").length,
     overdue = pendingCheckIns.length;
   const deviceReminders = useMemo(() => {
-    if (!android || state === "Connecting" || !snapshot.events.length) return null;
+    if (!android || state === "Connecting" ||
+      (state !== "Cloud synced" && !journal.current.length)) return null;
     const times = new Set<number>();
+    const currentTime = Date.now();
     for (let offset = 0; offset < 30; offset++) {
       for (const row of journal.checkIns(moveDay(today, offset))) {
-        if (row.next && row.time && !row.outsideDay) times.add(reminderAt(row));
+        const alertTime = advanceReminderAt(row);
+        if (alertTime !== undefined && alertTime > currentTime - 60_000) times.add(alertTime);
       }
     }
     return [...times].sort((a, b) => a - b);
-  }, [android, journal, state, today, snapshot.events.length]);
+  }, [android, journal, state, today]);
   useAndroidReminderSync(android, deviceReminders);
   const lastToday = useRef(today);
   useEffect(() => {
@@ -714,9 +718,12 @@ export default function App() {
   useEffect(() => {
     if (android) return;
     if (document.visibilityState === "visible") {
-      const unheard = openAlerts.filter(
-        (row) => !sounded.current.has(dueKey(row)),
-      );
+      const currentTime = now.getTime();
+      const unheard = [...journal.checkIns(today), ...journal.checkIns(moveDay(today, 1))].filter((row) => {
+        const time = advanceReminderAt(row);
+        return time !== undefined && time <= currentTime && currentTime - time < 60_000 &&
+          !sounded.current.has(dueKey(row));
+      });
       if (unheard.length && soundEnabled() && ring()) {
         for (const row of unheard) sounded.current.add(dueKey(row));
       }
@@ -752,7 +759,7 @@ export default function App() {
       .catch(() => {
         for (const row of pending) notified.current.delete(dueKey(row));
       });
-  }, [android, openAlerts]);
+  }, [android, openAlerts, journal, now, today]);
   const bounds = periodBounds(dashboardPeriod, dashboardDay, today);
   const readRows = useCallback(
     (start: string, end: string) => {
@@ -835,6 +842,7 @@ export default function App() {
         time: r.actualTime || (r.day === indiaDay() ? indiaTime() : r.time),
         note,
         amount: r.measurement ? String(r.measurement.value) : "",
+        unit: r.goal?.unit,
       });
       return false;
     }
@@ -1768,6 +1776,30 @@ export default function App() {
                         </td>
                         <td role="cell" className="log-title">
                           {r.title}
+                          {r.measurement && (
+                            <small>{r.measurement.value.toLocaleString()} {r.measurement.unit} logged</small>
+                          )}
+                          {r.status === "Done" && isWalkingHabit(r.title) &&
+                            (!r.measurement || isMinuteUnit(r.measurement.unit)) &&
+                            (!r.goal || isMinuteUnit(r.goal.unit)) && (
+                            <button
+                              type="button"
+                              className="linkbtn"
+                              disabled={busy}
+                              onClick={() => {
+                                setRecordError("");
+                                setRecord({
+                                  r,
+                                  time: r.actualTime || "",
+                                  note: r.note || "",
+                                  amount: r.measurement ? String(r.measurement.value) : "",
+                                  unit: r.goal?.unit || "minutes",
+                                });
+                              }}
+                            >
+                              {r.measurement ? "Edit minutes" : "Log minutes"}
+                            </button>
+                          )}
                         </td>
                         <td role="cell" className="log-category">
                           {r.category}
@@ -1878,7 +1910,7 @@ export default function App() {
         </Modal>
       )}
       {record && (
-        <Modal title={record.r.goal ? "Record check-in" : "Record actual time"} close={() => setRecord(null)}>
+        <Modal title={record.unit ? "Record check-in" : "Record actual time"} close={() => setRecord(null)}>
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -1887,15 +1919,15 @@ export default function App() {
                 return;
               }
               const amount = Number(record.amount);
-              if (record.r.goal && !validQuantity(amount)) {
+              if (record.unit && !validQuantity(amount)) {
                 setRecordError("Enter the amount you completed.");
                 return;
               }
               const ok = await mark(record.r, "Done", record.note, record.time,
-                record.r.goal ? { value: amount, unit: record.r.goal.unit } : undefined);
+                record.unit ? { value: amount, unit: record.unit } : undefined);
               if (ok) {
                 setRecord(null);
-                if (record.note) setMessage("");
+                if (record.note && record.r.status !== "Done") setMessage("");
               } else
                 setRecordError(
                   "Could not save this check-in. Check the time and order, then retry.",
@@ -1918,9 +1950,9 @@ export default function App() {
                   }
                 />
               </label>
-              {record.r.goal && (
+              {record.unit && (
                 <label>
-                  Amount completed ({record.r.goal.unit})
+                  Amount completed ({record.unit})
                   <input type="number" min="0.000001" max="1000000" step="any" required
                     value={record.amount ?? ""}
                     onChange={(event) => setRecord({ ...record, amount: event.target.value })}

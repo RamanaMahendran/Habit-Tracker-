@@ -5,6 +5,7 @@ import type { ProgressPeriod } from "@/lib/progress-period";
 import type { AndroidBridge } from "@/lib/android-bridge";
 
 export const isWalkingHabit = (title: string) => /\bwalk(?:s|ing)?\b/i.test(title);
+export const isMinuteUnit = (unit: string) => /^(?:min|mins|minute|minutes)$/i.test(unit.trim());
 type WalkingDay = {
   date: string;
   meters: number | null;
@@ -136,7 +137,7 @@ export function WalkingPerformance({
               </div>
             </dl>
           )}
-          {!report.includesDuration && <small>Walking time is awaiting a new Android release. You can enter minutes manually when recording a numeric check-in.</small>}
+          {!report.includesDuration && <small>Walking time from Health Connect awaits a new Android release. Use Log minutes in the Activity log to record a completed walk manually.</small>}
           {report.historyLimited && <p>Older dates require Health Connect history access.</p>}
           {!measurements ? (
             !report.historyLimited && <small>No walking measurements found. Check that your fitness app synced this workout to Health Connect.</small>

@@ -50,6 +50,7 @@ export type Row = Habit & {
   status: string;
   day: string;
   slot: string;
+  note?: string;
   actualTime?: string;
   measurement?: Measurement;
   next: boolean;
@@ -60,6 +61,10 @@ export function reminderDay(row: Row) {
 }
 export function reminderAt(row: Row) {
   return Date.parse(reminderDay(row) + "T" + row.time + ":00+05:30");
+}
+export function advanceReminderAt(row: Row) {
+  if (row.status !== "Pending" || !row.next || row.outsideDay || !row.time) return;
+  return reminderAt(row) - 10 * 60_000;
 }
 export function isOverdue(row: Row, now: Date): boolean {
   return (
@@ -149,6 +154,7 @@ export function rowsForHabit(
       status,
       next,
       outsideDay,
+      note: mark?.note,
       actualTime: mark?.actualTime,
       measurement: status === "Done" ? mark?.measurement : undefined,
     };
