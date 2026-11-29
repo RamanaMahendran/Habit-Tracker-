@@ -702,6 +702,7 @@ export default function App() {
     note: string;
     amount?: string;
     unit?: string;
+    requireAmount?: boolean;
   } | null>(null);
   const [recordError, setRecordError] = useState("");
   const today = indiaDay(now),
@@ -884,9 +885,9 @@ export default function App() {
     status: string,
     note = "",
     actualTime?: string,
-    measurement?: Measurement,
+    measurement?: Measurement | null,
   ) {
-    if (status === "Done" && ((r.rolling && !actualTime) || (r.goal && !measurement))) {
+    if (status === "Done" && ((r.rolling && !actualTime) || (r.goal && measurement === undefined))) {
       setRecordError("");
       setRecord({
         r,
@@ -911,7 +912,7 @@ export default function App() {
             actualTime: status === "Done"
               ? actualTime || (r.day === indiaDay() ? indiaTime() : undefined)
               : undefined,
-            measurement,
+            measurement: measurement ?? undefined,
           },
         },
       ])
@@ -1160,6 +1161,7 @@ export default function App() {
           requestedTime || (targetDay === indiaDay() ? indiaTime() : pick.time),
         note: s,
         amount: pick.measurement ? String(pick.measurement.value) : "",
+        unit: pick.goal?.unit,
       });
       return;
     }
@@ -1864,6 +1866,7 @@ export default function App() {
                                   note: r.note || "",
                                   amount: r.measurement ? String(r.measurement.value) : "",
                                   unit: r.goal?.unit || "minutes",
+                                  requireAmount: true,
                                 });
                               }}
                             >
@@ -1988,13 +1991,14 @@ export default function App() {
                 setRecordError("Choose a time that has already passed.");
                 return;
               }
-              const amount = Number(record.amount);
-              if (record.unit && !validQuantity(amount)) {
+              const entered = record.unit && record.amount?.trim();
+              const amount = Number(entered);
+              if ((record.requireAmount || entered) && !validQuantity(amount)) {
                 setRecordError("Enter the amount you completed.");
                 return;
               }
               const ok = await mark(record.r, "Done", record.note, record.time,
-                record.unit ? { value: amount, unit: record.unit } : undefined);
+                entered && record.unit ? { value: amount, unit: record.unit } : null);
               if (ok) {
                 setRecord(null);
                 if (record.note && record.r.status !== "Done") setMessage("");
@@ -2022,11 +2026,15 @@ export default function App() {
               </label>
               {record.unit && (
                 <label>
-                  Amount completed ({record.unit})
-                  <input type="number" min="0.000001" max="1000000" step="any" required
+                  Amount completed ({record.unit}){!record.requireAmount && " · optional"}
+                  <input type="number" min="0.000001" max="1000000" step="any"
+                    required={record.requireAmount}
                     value={record.amount ?? ""}
                     onChange={(event) => setRecord({ ...record, amount: event.target.value })}
                   />
+                  {!record.requireAmount && android && isWalkingHabit(record.r.title) && isMinuteUnit(record.unit) && (
+                    <small>Walking minutes from Health Connect count in Analytics when synced.</small>
+                  )}
                 </label>
               )}
             </div>
