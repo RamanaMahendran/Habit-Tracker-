@@ -15,6 +15,7 @@ mkdir -p "$build_dir/res/raw"
 node "$android_project/generate-tone.mjs" "$build_dir/res/raw/retro_alert.wav"
 "$tools/aapt2" compile --dir "$build_dir/res" -o "$build_dir/resources.zip"
 "$tools/aapt2" link -I "$platform" --manifest "$android_project/AndroidManifest.xml" \
+  --custom-package app.habitgrove.android \
   --java "$build_dir/generated" -o "$build_dir/resources.apk" "$build_dir/resources.zip"
 mapfile -d '' sources < <(find "$android_project/src" "$build_dir/generated" -name '*.java' -print0)
 java -m jdk.compiler/com.sun.tools.javac.Main -source 17 -target 17 -Xlint:-options \

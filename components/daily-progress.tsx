@@ -24,6 +24,9 @@ import type { AndroidBridge } from "@/lib/android-bridge";
 import {
   isMinuteUnit,
   isWalkingHabit,
+  DailyWalkingPerformance,
+  useWalkingReport,
+  walkingGoalProgress,
   WalkingPerformance,
 } from "@/components/walking-performance";
 
@@ -139,11 +142,13 @@ function DailyCheckIns({
   now,
   today,
   android,
+  showWalking = true,
 }: {
   rows: Row[];
   now: Date;
   today: string;
   android?: AndroidBridge;
+  showWalking?: boolean;
 }) {
   const grouped = new Map<string, Row[]>();
   for (const row of rows) {
@@ -205,13 +210,11 @@ function DailyCheckIns({
                     <span className={"pill " + status.toLowerCase()}>
                       {checkInLabel(row, status)}
                     </span>
-                    {walkingByDay.get(row.day) === row && (
-                      <WalkingPerformance
+                    {showWalking && walkingByDay.get(row.day) === row && (
+                      <DailyWalkingPerformance
                         key={row.day}
                         android={android}
-                        start={row.day}
-                        end={row.day}
-                        period="Day"
+                        date={row.day}
                       />
                     )}
                   </li>
@@ -256,13 +259,16 @@ export function ProgressDashboard({
     [start, end, period, scheduled],
   );
   const done = scheduled.filter((r) => r.status === "Done").length;
+  const walkingReport = useWalkingReport(walkingSelected ? android : undefined, start, end);
+  const walkingGoal = walkingSelected && goal && isMinuteUnit(goal.unit)
+    ? walkingGoalProgress(scheduled, walkingReport.report)
+    : undefined;
   const tracked = goal ? scheduled.reduce((total, row) => {
     const amount = row.measurement;
     if (!amount) return total;
-    const sameUnit = amount.unit.toLocaleLowerCase() === goal.unit.toLocaleLowerCase();
-    const walkingMinutes = walkingSelected && isMinuteUnit(amount.unit) && isMinuteUnit(goal.unit);
-    return sameUnit || walkingMinutes ? total + amount.value : total;
+    return amount.unit.toLowerCase() === goal.unit.toLowerCase() ? total + amount.value : total;
   }, 0) : 0;
+  const goalTotal = walkingGoal?.minutes ?? tracked;
   const matchingGoalPeriod = goal && {
     Day: "Day",
     Week: "1 week",
@@ -373,12 +379,15 @@ export function ProgressDashboard({
       )}
       {goal && (
         <div className="day-total">
-          <strong>{tracked.toLocaleString()} {goal.unit} logged</strong>
+          <strong>
+            {goalTotal.toLocaleString(undefined, walkingGoal ? { maximumFractionDigits: 1 } : undefined)} {goal.unit}
+            {walkingGoal?.synced ? (walkingGoal.manual ? " tracked" : " from Health Connect") : " logged"}
+          </strong>
           <span>Goal {goal.target.toLocaleString()} {goal.unit} per {goal.period.toLowerCase()}</span>
         </div>
       )}
       {goal && matchingGoalPeriod && (
-        <progress aria-label="Numeric goal progress" value={Math.min(tracked, goal.target)} max={goal.target} />
+        <progress aria-label="Numeric goal progress" value={Math.min(goalTotal, goal.target)} max={goal.target} />
       )}
       {scheduled.length ? (
         <>
@@ -454,6 +463,7 @@ export function ProgressDashboard({
               now={now}
               today={today}
               android={android}
+              showWalking={!walkingSelected}
             />
           )}
         </>
@@ -475,14 +485,12 @@ export function ProgressDashboard({
           }}
         />
       )}
-      {period !== "Day" && walkingDays && walkingDays.size > 0 && (
+      {walkingSelected && (
         <WalkingPerformance
-          key={`${start}|${end}`}
-          android={android}
           start={start}
-          end={end}
           period={period}
           completedDays={walkingDays}
+          data={walkingReport}
         />
       )}
     </section>

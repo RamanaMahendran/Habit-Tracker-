@@ -182,7 +182,9 @@ public final class MainActivity extends Activity {
             JSONObject json = new JSONObject(raw);
             request = new Request(sender, json.getInt("id"), json.getJSONObject("args"));
             switch (json.getString("action")) {
-                case "walking" -> walking(request);
+                case "walking" -> walking(request, true);
+                case "appInfo" -> request.reply(new JSONObject()
+                    .put("version", getPackageManager().getPackageInfo(getPackageName(), 0).versionName), null);
                 case "syncReminders" -> {
                     ReminderReceiver.saveDeadlines(this, request.args.getJSONArray("deadlines"));
                     request.reply(null, null);
@@ -220,27 +222,33 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void walking(Request request) throws JSONException {
+    private void walking(Request request, boolean allowPrompt) throws JSONException {
         if (getSystemService(HealthConnectManager.class) == null) {
             request.reply(null, "Health Connect is unavailable on this device.");
             return;
         }
-        if (!WalkingHealth.hasAccess(this)) {
-            if (request.args.optBoolean("ask")) {
-                ArrayList<String> required = new ArrayList<>(Arrays.asList(WalkingHealth.BASIC));
-                if (Build.VERSION.SDK_INT >= 35 || SdkExtensions.getExtensionVersion(34) >= 13)
-                    required.add(WalkingHealth.HISTORY);
-                ask(request, required.toArray(new String[0]), HEALTH_PERMISSION);
-            } else {
-                request.reply(new JSONObject().put("access", "permission").put("days", new JSONArray()), null);
-            }
+        boolean hasAccess = WalkingHealth.hasAccess(this);
+        boolean historySupported = Build.VERSION.SDK_INT >= 35 || SdkExtensions.getExtensionVersion(34) >= 13;
+        boolean askHistory = request.args.optBoolean("askHistory") && historySupported &&
+            checkSelfPermission(WalkingHealth.HISTORY) != PackageManager.PERMISSION_GRANTED;
+        if (allowPrompt && ((!hasAccess && request.args.optBoolean("ask")) || askHistory)) {
+            ArrayList<String> required = new ArrayList<>();
+            if (!hasAccess) required.addAll(Arrays.asList(WalkingHealth.BASIC));
+            if (historySupported && checkSelfPermission(WalkingHealth.HISTORY) != PackageManager.PERMISSION_GRANTED)
+                required.add(WalkingHealth.HISTORY);
+            ask(request, required.toArray(new String[0]), HEALTH_PERMISSION);
+            return;
+        }
+        if (!hasAccess) {
+            request.reply(new JSONObject().put("access", "permission").put("days", new JSONArray()), null);
             return;
         }
         String start = request.args.getString("start");
         String end = request.args.getString("end");
         healthReader.submit(() -> {
             try {
-                request.reply(WalkingHealth.read(this, start, end), null);
+                request.reply(WalkingHealth.read(this, start, end)
+                    .put("historySupported", historySupported), null);
             } catch (Exception error) {
                 request.reply(null, "Could not read walking workouts. Check Habit Grove’s read permissions in Health Connect.");
             }
@@ -282,7 +290,7 @@ public final class MainActivity extends Activity {
         if (request == null) return;
         try {
             if (code == HEALTH_PERMISSION && WalkingHealth.hasAccess(this)) {
-                walking(request);
+                walking(request, false);
             } else if (code == ALERT_PERMISSION) {
                 ReminderReceiver.setEnabled(this,
                     checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED);

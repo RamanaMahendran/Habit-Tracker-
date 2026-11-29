@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { displayDay } from "@/lib/habits";
+import { displayDay, type Row } from "@/lib/habits";
 import type { ProgressPeriod } from "@/lib/progress-period";
 import type { AndroidBridge } from "@/lib/android-bridge";
 
@@ -16,8 +16,22 @@ type WalkingReport = {
   access: "connected" | "permission";
   days: WalkingDay[];
   historyLimited: boolean;
+  historySupported?: boolean;
   includesDuration?: boolean;
 };
+
+export function walkingGoalProgress(rows: Row[], report?: WalkingReport) {
+  const durations = (report?.days ?? []).filter((day) => day.durationMs != null);
+  const syncedDates = new Set(durations.map((day) => day.date));
+  const syncedMinutes = durations.reduce((total, day) => total + (day.durationMs ?? 0), 0) / 60_000;
+  const manualMinutes = rows.reduce((total, row) => {
+    const amount = row.measurement;
+    return amount && isMinuteUnit(amount.unit) && !syncedDates.has(row.day)
+      ? total + amount.value
+      : total;
+  }, 0);
+  return { minutes: syncedMinutes + manualMinutes, synced: durations.length > 0, manual: manualMinutes > 0 };
+}
 
 const metric = (value: number | null, divisor: number, digits: number) =>
   value === null
@@ -39,39 +53,29 @@ function groupDays(days: WalkingDay[], monthly: boolean) {
   return [...grouped.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
-export function WalkingPerformance({
-  android,
-  start,
-  end,
-  period,
-  completedDays,
-}: {
-  android?: AndroidBridge;
-  start: string;
-  end: string;
-  period: ProgressPeriod;
-  completedDays?: ReadonlySet<string>;
-}) {
-  const [report, setReport] = useState<WalkingReport>();
+export function useWalkingReport(android: AndroidBridge | undefined, start: string, end: string) {
+  const [result, setResult] = useState<{ start: string; end: string; report: WalkingReport }>();
+  const report = result?.start === start && result.end === end ? result.report : undefined;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const sequence = useRef(0);
   const read = useCallback(
-    async (ask: boolean) => {
+    async (ask: boolean, askHistory = false) => {
       if (!android) return;
       const request = ++sequence.current;
       setBusy(true);
       setError("");
       try {
-        const result = await android.request<WalkingReport>("walking", {
+        const reply = await android.request<WalkingReport>("walking", {
           start,
           end,
           ask,
+          askHistory,
         });
-        if (request === sequence.current) setReport(result);
+        if (request === sequence.current) setResult({ start, end, report: reply });
       } catch (err) {
         if (request === sequence.current) {
-          setReport(undefined);
+          setResult(undefined);
           setError(err instanceof Error ? err.message : "Could not read Health Connect.");
         }
       } finally {
@@ -81,14 +85,35 @@ export function WalkingPerformance({
     [android, start, end],
   );
   useEffect(() => {
-    setReport(undefined);
+    setResult(undefined);
     void read(false);
     return () => { sequence.current++; };
   }, [read]);
+  useEffect(() => {
+    if (report?.access !== "connected" || busy) return;
+    const refresh = () => { void read(false); };
+    window.addEventListener("habit-grove-android-resumed", refresh);
+    return () => window.removeEventListener("habit-grove-android-resumed", refresh);
+  }, [report?.access, busy, read]);
+  return { android, report, busy, error, read };
+}
+
+export function WalkingPerformance({
+  start,
+  period,
+  completedDays,
+  data: { android, report, busy, error, read },
+}: {
+  start: string;
+  period: ProgressPeriod;
+  completedDays?: ReadonlySet<string>;
+  data: ReturnType<typeof useWalkingReport>;
+}) {
   const daily = period === "Day";
   const monthly = period === "12 months";
   const days = useMemo(
-    () => (report?.days ?? []).filter((day) => !completedDays || completedDays.has(day.date)),
+    () => (report?.days ?? []).filter((day) =>
+      report?.includesDuration || !completedDays || completedDays.has(day.date)),
     [report, completedDays],
   );
   const rows = useMemo(() => groupDays(days, monthly), [days, monthly]);
@@ -100,7 +125,8 @@ export function WalkingPerformance({
   return (
     <section className="walking-performance" aria-label="Walking activity from Health Connect">
       <div className="row walking-heading">
-        <strong>{daily ? "Walking totals for this date" : "Walking totals on completed days"}</strong>
+        <strong>{daily ? "Walking totals for this date" :
+          report?.includesDuration ? "Walking totals for this period" : "Walking totals on completed days"}</strong>
         {android && (
           <button
             className="secondary"
@@ -112,7 +138,7 @@ export function WalkingPerformance({
         )}
       </div>
       {!android ? (
-        <small>Open the Habit Grove Android app to see measurements from Health Connect.</small>
+        <small>Open Habit Grove Health on Android to see measurements from Health Connect.</small>
       ) : busy ? (
         <p role="status">Reading walking workouts…</p>
       ) : error ? (
@@ -137,8 +163,13 @@ export function WalkingPerformance({
               </div>
             </dl>
           )}
-          {!report.includesDuration && <small>Walking time from Health Connect awaits a new Android release. Use Log minutes in the Activity log to record a completed walk manually.</small>}
-          {report.historyLimited && <p>Older dates require Health Connect history access.</p>}
+          {!report.includesDuration && <small>Install Habit Grove Health from Updates to read walking minutes automatically.</small>}
+          {report.historyLimited && (
+            <p>
+              Older dates require Health Connect history access.{" "}
+              {report.historySupported && <button className="linkbtn" onClick={() => void read(false, true)}>Allow older history</button>}
+            </p>
+          )}
           {!measurements ? (
             !report.historyLimited && <small>No walking measurements found. Check that your fitness app synced this workout to Health Connect.</small>
           ) : !daily && (
@@ -171,4 +202,9 @@ export function WalkingPerformance({
       )}
     </section>
   );
+}
+
+export function DailyWalkingPerformance({ android, date }: { android?: AndroidBridge; date: string }) {
+  const data = useWalkingReport(android, date, date);
+  return <WalkingPerformance start={date} period="Day" data={data} />;
 }

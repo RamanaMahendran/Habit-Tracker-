@@ -1,8 +1,8 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { saveAndroidFile, type AndroidBridge } from "@/lib/android-bridge";
 
-const installerUrl = "/android/habit-grove.apk";
+const installerUrl = "/android/habit-grove-health.apk";
 const installerType = "application/vnd.android.package-archive";
 
 export function AndroidUpdate({
@@ -14,7 +14,18 @@ export function AndroidUpdate({
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const filename = `habit-grove-${version}.apk`;
+  const [installed, setInstalled] = useState<string | null>();
+  const filename = `habit-grove-health-${version}.apk`;
+
+  useEffect(() => {
+    if (!android) return;
+    let active = true;
+    android.request<{ version: string }>("appInfo").then(
+      (info) => { if (active) setInstalled(info.version); },
+      () => { if (active) setInstalled(null); },
+    );
+    return () => { active = false; };
+  }, [android]);
 
   async function download(android: AndroidBridge) {
     setBusy(true);
@@ -28,7 +39,7 @@ export function AndroidUpdate({
         throw new Error("The Android installer could not be read.");
       const installer = new Blob([bytes], { type: installerType });
       await saveAndroidFile(android, installer, filename);
-      setMessage(`Saved ${filename} to Downloads.`);
+      setMessage(`Saved ${filename}. Open it in Files to install Habit Grove Health.`);
     } catch (error) {
       const detail = error instanceof Error
         ? error.message
@@ -41,9 +52,13 @@ export function AndroidUpdate({
 
   return (
     <div className="installinfo">
-      {android ? (
+      {android && installed === undefined ? (
+        <p role="status">Checking Android version…</p>
+      ) : android && installed === version ? (
+        <p className="update-info">Habit Grove Health {installed} is installed.</p>
+      ) : android ? (
         <>
-          <p className="update-info">Latest Android installer {version}</p>
+          <p className="update-info">Habit Grove Health {version}</p>
           <button
             className="secondary"
             disabled={busy}
@@ -51,16 +66,18 @@ export function AndroidUpdate({
           >
             {busy
               ? "Preparing installer…"
-              : "Save Android installer"}
+              : "Download Habit Grove Health"}
           </button>
           <p role="status">
-            {message || "Check your installed version in Android Settings before downloading."}
+            {message || (installed
+              ? "Open the saved installer to update Habit Grove Health."
+              : "Installs alongside Habit Grove. Copy your recovery code from Journal to open the same journal in the new app.")}
           </p>
         </>
       ) : (
         <>
           <a href={installerUrl} download={filename}>
-            Download Habit Grove {version} for Android 14+
+            Download Habit Grove Health {version} for Android 14+
           </a>
           <p>
             Open your existing journal with its recovery code to keep your habits.
