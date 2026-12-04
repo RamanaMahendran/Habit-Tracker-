@@ -685,17 +685,30 @@ dialog::backdrop {
 .plan-fields .goal-fields {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.plan-fields textarea {
+.plan-note-section {
   min-width: 0;
-  min-height: 48px;
-  padding: 7px 10px;
-  border: 1px solid #cfd9cc;
-  border-radius: 8px;
-  resize: vertical;
+  padding-inline: 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--blue-soft);
 }
-.optional-label {
-  color: var(--muted);
-  font-weight: 400;
+.plan-note-section > summary {
+  min-height: 44px;
+  padding-block: 12px;
+  cursor: pointer;
+  color: var(--blue);
+  font-weight: 650;
+}
+.plan-note-section > textarea {
+  display: block;
+  width: 100%;
+  min-height: 60px;
+  margin-bottom: 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  resize: vertical;
 }
 .plan-type {
   display: flex;

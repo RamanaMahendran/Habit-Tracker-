@@ -323,15 +323,6 @@ function Fields({
           />
         </label>
       )}
-      <label>
-        <span>Note <span className="optional-label">(optional)</span></span>
-        <textarea
-          value={h.planNote ?? ""}
-          maxLength={planNoteLimit}
-          rows={2}
-          onChange={(e) => change({ ...h, planNote: e.target.value })}
-        />
-      </label>
       <details className="plan-options">
         <summary>{task ? "Category and options" : "Category and check-in options"}</summary>
         <div className="plan-option-fields">
@@ -615,6 +606,17 @@ function Fields({
             </>
           )}
         </div>
+      </details>
+      <details className="plan-note-section">
+        <summary>Note</summary>
+        <textarea
+          aria-label="Note"
+          placeholder="Add a note…"
+          value={h.planNote ?? ""}
+          maxLength={planNoteLimit}
+          rows={3}
+          onChange={(e) => change({ ...h, planNote: e.target.value })}
+        />
       </details>
     </div>
   );
