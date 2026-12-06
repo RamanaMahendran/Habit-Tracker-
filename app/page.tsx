@@ -28,6 +28,7 @@ import {
   Leaf,
   Bell,
   Clock,
+  Inbox,
   CalendarPlus,
   Download,
   X,
@@ -45,6 +46,7 @@ import {
   weekdayNames,
   goalPeriods,
   isTask,
+  isInboxTask,
   planNoteLimit,
   validQuantity,
   validUnit,
@@ -65,6 +67,7 @@ import {
   type Entry,
 } from "@/lib/habits";
 import { answerPlan, type Reply } from "@/lib/planning-assistant";
+import { quickAddTask } from "@/lib/quick-add";
 import { KnowledgeBook } from "@/components/knowledge-book";
 import { periodBounds, type ProgressPeriod } from "@/lib/progress-period";
 import {
@@ -101,7 +104,7 @@ const tabs: { name: string; icon: LucideIcon }[] = [
   { name: "Planner", icon: CalendarDays },
   { name: "Analytics", icon: ChartNoAxesColumnIncreasing },
 ];
-const plannerViews = ["Scheduled", "All habits", "Tasks"] as const;
+const plannerViews = ["Scheduled", "All habits", "Tasks", "Inbox"] as const;
 type PlannerView = (typeof plannerViews)[number];
 const icons: Record<string, typeof Leaf> = {
   Health: HeartPulse,
@@ -205,11 +208,14 @@ function Fields({
   h,
   change,
   editing = false,
+  allowInbox = false,
 }: {
   h: Habit;
   change: (h: Habit) => void;
   editing?: boolean;
+  allowInbox?: boolean;
 }) {
+  const [showNote] = useState(Boolean(h.planNote));
   const selected = classification(h);
   const options = topics(selected.category);
   const rule = h.inDay;
@@ -250,9 +256,12 @@ function Fields({
           {task ? "Date" : h.reviewPreviousDay ? "First day to track" : "Start date"}
           <input
             type="date"
-            required
+            required={!task || !allowInbox}
             value={h.start}
-            onChange={(e) => change({ ...h, start: e.target.value })}
+            onChange={(e) => {
+              const start = e.target.value;
+              change({ ...h, start, time: task && !start ? "" : h.time });
+            }}
           />
         </label>
         <label>
@@ -263,12 +272,14 @@ function Fields({
               : task ? "Reminder · IST" : "Check-in · IST"}
           <input
             type="time"
+            disabled={isInboxTask(h)}
             required={!!rule || !!h.reviewPreviousDay}
             value={h.time}
             onChange={(e) => change({ ...h, time: e.target.value })}
           />
         </label>
       </div>
+      {allowInbox && isInboxTask(h) && <small className="inbox-hint">Without a date, this task stays in your Inbox.</small>}
       {!task && (
         <label>
           Repeat
@@ -607,7 +618,7 @@ function Fields({
           )}
         </div>
       </details>
-      <details className="plan-note-section">
+      <details className="plan-note-section" open={showNote}>
         <summary>Note</summary>
         <textarea
           aria-label="Note"
@@ -623,7 +634,7 @@ function Fields({
 }
 function validHabitDetails(habit: Habit) {
   const interval = habit.dayInterval ?? 0;
-  return Boolean(habit.title.trim() && habit.start) &&
+  return Boolean(habit.title.trim() && (habit.start || isInboxTask(habit))) &&
     (habit.planNote?.length ?? 0) <= planNoteLimit &&
     slotTimes(habit.time, habit.inDay).length > 0 &&
     (habit.repeat !== "Every N days" || (Number.isInteger(interval) && interval >= 2 && interval <= 365)) &&
@@ -677,14 +688,19 @@ export default function App() {
     [journal],
   );
   const tasks = useMemo(() => journal.taskRows(), [journal]);
+  const inbox = journal.current.filter((item) => !item.archived && isInboxTask(item)).reverse();
   const openTasks = tasks.filter((row) => row.status === "Pending");
   const closedTasks = tasks.filter((row) => row.status !== "Pending").reverse();
+  const savedPlansView = savedHabits.length ? "All habits" : tasks.length ? "Tasks" : "Inbox";
   const [tab, setTab] = useState("Planner"),
     [day, setDay] = useState(indiaDay),
     [now, setNow] = useState(() => new Date()),
     [view, setView] = useState<PlannerView>("Scheduled"),
     [draft, setDraft] = useState<Habit | null>(null),
     [editing, setEditing] = useState(false),
+    [reviewingQuickAdd, setReviewingQuickAdd] = useState(false),
+    [quickText, setQuickText] = useState(""),
+    [quickError, setQuickError] = useState(""),
     [prompt, setPrompt] = useState(""),
     [turns, setTurns] = useState<{ question: string; reply: Reply }[]>([]),
     [proposals, setProposals] = useState<Habit[]>([]),
@@ -698,6 +714,7 @@ export default function App() {
     [period, setPeriod] = useState("dashboard"),
     [limit, setLimit] = useState(50),
     [exporting, setExporting] = useState(false);
+  const draftAllowsInbox = !editing || inbox.some((item) => item.id === draft?.id);
   const [record, setRecord] = useState<{
     r: Row;
     time: string;
@@ -867,10 +884,12 @@ export default function App() {
   };
   const newDraft = (h?: Partial<Habit>) => {
     setEditing(false);
+    setReviewingQuickAdd(false);
     setDraft({ ...blank(day), ...h });
   };
   const edit = (h: Habit) => {
     setEditing(true);
+    setReviewingQuickAdd(false);
     setDraft({ ...h });
   };
   function planChange(h: Habit): Change {
@@ -1027,16 +1046,46 @@ export default function App() {
   );
   async function submitDraft(e: FormEvent) {
     e.preventDefault();
-    if (draft && !validHabitDetails(draft)) return;
+    if (draft && (!validHabitDetails(draft) || (!draftAllowsInbox && isInboxTask(draft)))) return;
     if (draft && (await save([planChange(draft)]))) {
       const task = isTask(draft);
-      setToast(editing ? (task ? "Task updated" : "Habit updated") : "Added to your planner");
-      if (!editing && tab === "Planner" && view !== "Scheduled") {
+      setToast(isInboxTask(draft) ? "Saved to Inbox" : editing ? (task ? "Task updated" : "Habit updated") : "Added to your planner");
+      if (reviewingQuickAdd) setQuickText("");
+      if (isInboxTask(draft)) {
+        setView("Inbox");
+      } else if (task && reviewingQuickAdd) {
+        setDay(draft.start);
+        setView("Scheduled");
+      } else if (!editing && tab === "Planner" && view !== "Scheduled") {
         setView(task ? "Tasks" : "All habits");
       }
       if (turns.at(-1)?.reply.edit?.id === draft.id) finishReview();
       setDraft(null);
     }
+  }
+  async function captureTask(e: FormEvent) {
+    e.preventDefault();
+    if (!quickText.trim() || busy) return;
+    const result = quickAddTask(quickText, indiaDay());
+    if (result.error) {
+      setQuickError(result.error);
+      return;
+    }
+    if (result.task.start) {
+      newDraft(result.task);
+      setReviewingQuickAdd(true);
+      return;
+    }
+    if (await save([planChange(result.task)])) {
+      setQuickText((text) => text === quickText ? "" : text);
+      setToast("Saved to Inbox");
+    } else {
+      setQuickError("Couldn’t save this task. Try again when your journal is connected.");
+    }
+  }
+  function writeQuickTask(text: string) {
+    setQuickText(text);
+    setQuickError("");
   }
   function askPlanner(question: string) {
     if (!question.trim()) return;
@@ -1429,7 +1478,10 @@ export default function App() {
           </div>
           <button
             className="primary"
-            onClick={() => (tab === "Analytics" ? exportExcel() : newDraft(view === "Tasks" ? { repeat: "Once" } : undefined))}
+            onClick={() => (tab === "Analytics" ? exportExcel() : newDraft(
+              view === "Inbox" ? { repeat: "Once", start: "" } :
+              view === "Tasks" ? { repeat: "Once" } : undefined,
+            ))}
             disabled={exporting || busy}
           >
             {tab === "Analytics" ? <Download size={17} /> : <Plus size={18} />}{" "}
@@ -1446,6 +1498,30 @@ export default function App() {
         )}
         {tab === "Planner" && (
           <>
+            <form className="quick-add card" onSubmit={captureTask}>
+              <div className="row">
+                <label htmlFor="quick-task">Quick add task</label>
+                <a className="quick-inbox" href="#habit-schedule" onClick={() => setView("Inbox")}>
+                  <Inbox size={15} aria-hidden="true" /> Inbox ({inbox.length})
+                </a>
+              </div>
+              <div className="quick-add-controls">
+                <input
+                  id="quick-task"
+                  aria-describedby="quick-task-hint"
+                  placeholder="e.g. Renew insurance Friday at 6 PM"
+                  value={quickText}
+                  maxLength={1300}
+                  onChange={(e) => writeQuickTask(e.target.value)}
+                />
+                <MicButton onText={writeQuickTask} notice={setToast} />
+                <button className="primary" disabled={busy || !quickText.trim()}>
+                  Add task
+                </button>
+              </div>
+              <small id="quick-task-hint">No date? Save to Inbox. Add details with “note: …”.</small>
+              {quickError && <p className="quick-error" role="alert">{quickError}</p>}
+            </form>
             <div className="planner-summary" aria-label="Daily progress">
               <span>
                 <strong>
@@ -1530,9 +1606,9 @@ export default function App() {
                         (journal.current.some((h) => !h.archived) ? (
                           <button
                             className="linkbtn"
-                            onClick={() => setView(savedHabits.length ? "All habits" : "Tasks")}
+                            onClick={() => setView(savedPlansView)}
                           >
-                            {savedHabits.length ? "See all saved habits" : "See tasks"}
+                            {savedPlansView === "All habits" ? "See all saved habits" : `See ${savedPlansView}`}
                           </button>
                         ) : (
                           <button
@@ -1558,6 +1634,25 @@ export default function App() {
                       </details>
                     )}
                   </>
+                ) : view === "Inbox" ? (
+                  inbox.length ? inbox.map((task) => (
+                    <div className="habitrow inbox-row" key={task.id}>
+                      <Badge cat={task.category} />
+                      <div className="stretch">
+                        <b>{task.title}</b>
+                        {task.planNote && <small className="plan-note">{task.planNote}</small>}
+                      </div>
+                      <button
+                        className="secondary inbox-schedule"
+                        aria-label={"Schedule " + task.title}
+                        onClick={() => edit(task)}
+                      >
+                        <CalendarPlus size={15} aria-hidden="true" /> Schedule
+                      </button>
+                    </div>
+                  )) : (
+                    <p className="empty">{state === "Connecting" ? "Loading your journal…" : "No undated tasks in your Inbox."}</p>
+                  )
                 ) : savedHabits.length ? (
                   savedHabits.map((h) => (
                       <button
@@ -2049,11 +2144,16 @@ export default function App() {
       )}
       {draft && (
         <Modal
-          title={editing ? (isTask(draft) ? "Edit task" : "Edit habit") : "Add to planner"}
+          title={reviewingQuickAdd ? "Review task" : editing ? (isTask(draft) ? "Edit task" : "Edit habit") : "Add to planner"}
           close={() => setDraft(null)}
         >
           <form className="plan-form" onSubmit={submitDraft}>
-            <Fields h={draft} change={setDraft} editing={editing} />
+            <Fields
+              h={draft}
+              change={setDraft}
+              editing={editing}
+              allowInbox={draftAllowsInbox}
+            />
             <div className="modalactions">
               {editing && draft.time && !draft.rolling && (
                 <button
@@ -2071,9 +2171,9 @@ export default function App() {
               )}
               <button
                 className="primary"
-                disabled={busy || !validHabitDetails(draft)}
+                disabled={busy || !validHabitDetails(draft) || (!draftAllowsInbox && isInboxTask(draft))}
               >
-                {busy ? "Saving…" : isTask(draft) ? "Save task" : "Save habit"}
+                {busy ? "Saving…" : draftAllowsInbox && isInboxTask(draft) ? "Save to Inbox" : isTask(draft) ? "Save task" : "Save habit"}
               </button>
             </div>
             {editing && (

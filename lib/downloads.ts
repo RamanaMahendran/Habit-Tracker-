@@ -225,7 +225,7 @@ export function workbook(rows: Row[], events: Entry[], habits: Habit[]) {
   return zipSync(files);
 }
 export function calendar(h: Habit) {
-  if (!h.time) return;
+  if (!h.start || !h.time) return;
   let start = h.start;
   for (let offset = 0; offset < 7 && !scheduled({ ...h, archived: false }, start); offset++)
     start = moveDay(start, 1);

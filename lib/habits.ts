@@ -33,6 +33,8 @@ export type Habit = {
   checkInStyle?: "watched-missed";
 };
 export const isTask = (item: Pick<Habit, "repeat">) => item.repeat === "Once";
+export const isInboxTask = (item: Pick<Habit, "repeat" | "start">) =>
+  isTask(item) && item.start === "";
 export type CheckIn = {
   status: string;
   note: string;
@@ -105,7 +107,7 @@ export const displayTime = (s: string) =>
       })
     : "Anytime";
 export function scheduled(h: Habit, day: string) {
-  if (h.archived || h.start > day) return false;
+  if (h.archived || !h.start || h.start > day) return false;
   const weekday = dateObj(day).getUTCDay();
   return (
     h.repeat === "Daily" ||
@@ -222,7 +224,7 @@ export function indexJournal(entries: Entry[]) {
     (v) => v[v.length - 1].payload as Habit,
   );
   const taskRows = () => current
-    .filter((item) => isTask(item) && !item.archived)
+    .filter((item) => isTask(item) && item.start && !item.archived)
     .flatMap((task) => rowsForPlan(plans.get(task.id)!, task.start).filter(isTask)
       .map((row) => ({ ...row, title: task.title, planNote: task.planNote })))
     .filter((row) => !row.outsideDay)

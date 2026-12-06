@@ -9,8 +9,9 @@ import {
 import { classification, suggestCategory, timeBand } from "../lib/categories";
 import { progressStatus, timingNote } from "../components/daily-progress";
 import assert from "node:assert/strict";
-import { indexJournal, isOverdue, type Entry, type Habit } from "../lib/habits";
+import { indexJournal, isInboxTask, isOverdue, type Entry, type Habit } from "../lib/habits";
 import { answerPlan } from "../lib/planning-assistant";
+import { quickAddTask } from "../lib/quick-add";
 
 const day = "2026-11-25";
 const at = (clock: string) => new Date(day + "T" + clock + "+05:30");
@@ -348,3 +349,39 @@ assert.equal(customCheckInStatus(historicalResult, "Missed yesterday"), "Done");
 assert.equal(checkInLabel(walk, "Done"), "Done");
 assert.equal(customCheckInStatus(walk, "Missed"), "");
 console.log("Check-in label and previous-day attribution checks passed.");
+
+const captured = quickAddTask("Renew insurance Friday at 6 PM, note: Check the premium.", day).task;
+assert.ok(captured);
+assert.deepEqual(
+  [captured.title, captured.start, captured.time, captured.planNote, captured.repeat],
+  ["Renew insurance", "2026-11-27", "18:00", "Check the premium.", "Once"],
+);
+assert.equal(quickAddTask("Call Friday Insurance", day).task?.start, "");
+assert.equal(quickAddTask("Pay at 18:40", day).task?.start, day);
+assert.equal(quickAddTask("Pay tomorrow at 18:40", day).task?.start, "2026-11-26");
+assert.ok(quickAddTask("Pay on 2026-02-30", day).error);
+assert.ok(quickAddTask("Pay tomorrow at 18:90", day).error);
+
+const inbox = quickAddTask("Call the agent, note: Ask about renewals.", day).task;
+assert.ok(inbox && isInboxTask(inbox));
+assert.equal(inbox.title, "Call the agent");
+assert.equal(inbox.planNote, "Ask about renewals.");
+const capturedEvent: Entry = {
+  ...entries[0],
+  habit: inbox.id,
+  payload: inbox,
+};
+const inboxJournal = indexJournal([capturedEvent]);
+assert.equal(inboxJournal.current.length, 1);
+assert.deepEqual(inboxJournal.taskRows(), []);
+assert.deepEqual(inboxJournal.checkIns(day), []);
+const scheduledEvent: Entry = {
+  ...capturedEvent,
+  seq: 2,
+  payload: { ...inbox, start: "2026-11-27", time: "18:00" },
+};
+const scheduledJournal = indexJournal([capturedEvent, scheduledEvent]);
+assert.deepEqual(scheduledJournal.checkIns(day), []);
+assert.equal(scheduledJournal.checkIns("2026-11-27")[0].planNote, inbox.planNote);
+assert.equal(scheduledJournal.taskRows()[0].time, "18:00");
+console.log("Quick Add, Inbox and scheduling checks passed.");

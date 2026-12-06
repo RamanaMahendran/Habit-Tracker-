@@ -17,6 +17,7 @@ import {
   validUnit,
   planNoteLimit,
   isTask,
+  isInboxTask,
 } from "@/lib/habits";
 export const dynamic = "force-dynamic";
 const reply = (x: unknown, status = 200) =>
@@ -35,6 +36,8 @@ const date = (x: unknown) =>
   /^\d{4}-\d{2}-\d{2}$/.test(x) &&
   !isNaN(Date.parse(x)) &&
   new Date(x).toISOString().slice(0, 10) === x;
+const validPlanDate = (plan: Habit) =>
+  date(plan.start) || (isInboxTask(plan) && plan.time === "" && !plan.reviewPreviousDay && !plan.inDay);
 
 async function restoreBackup(user: string, events: unknown) {
   const alreadyExists = await env.DB!
@@ -56,7 +59,7 @@ async function restoreBackup(user: string, events: unknown) {
     const value = entry.payload;
     if (entry.kind === "plan") {
       if (value.id !== entry.habit || typeof value.title !== "string" ||
-          !value.title.trim() || value.title.length > 160 || !date(value.start) ||
+          !value.title.trim() || value.title.length > 160 || !validPlanDate(value) ||
           (value.planNote !== undefined && (typeof value.planNote !== "string" || value.planNote.length > planNoteLimit)) ||
           !frequencies.includes(value.repeat) || !categories.includes(value.category) ||
           typeof value.time !== "string" || (value.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.time)) ||
@@ -194,7 +197,7 @@ export async function POST(req: Request) {
         !h.title.trim() ||
         h.title.length > 160 ||
         (h.planNote !== undefined && (typeof h.planNote !== "string" || h.planNote.length > planNoteLimit)) ||
-        !date(h.start) ||
+        !validPlanDate(h) ||
         (h.checkInStyle !== undefined && h.checkInStyle !== "watched-missed") ||
         (h.reviewPreviousDay !== undefined &&
           typeof h.reviewPreviousDay !== "boolean") ||
@@ -228,7 +231,7 @@ export async function POST(req: Request) {
         .first<{ payload: string }>();
       const previous = last ? JSON.parse(last.payload) as Habit : undefined;
       const movedTask = !h.archived && isTask(h) && previous && isTask(previous) && previous.start !== h.start;
-      day = (!previous || movedTask) && h.start < today ? h.start : today;
+      day = (!previous || movedTask) && h.start && h.start < today ? h.start : today;
       data = {
         id: e.habit,
         title: h.title.trim(),

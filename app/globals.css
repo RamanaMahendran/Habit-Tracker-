@@ -1351,6 +1351,61 @@ footer {
   background: linear-gradient(105deg, var(--teal-soft), var(--blue-soft));
   border: 1px solid #cbdee9;
 }
+.quick-add.card {
+  display: grid;
+  gap: 6px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+}
+.quick-add label {
+  font-weight: 700;
+}
+.quick-inbox {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  min-height: 34px;
+  color: var(--blue);
+  font-weight: 650;
+}
+.quick-add-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 5px;
+}
+.quick-add-controls input {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.quick-add-controls button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.quick-add-controls .primary {
+  white-space: nowrap;
+  padding-inline: 10px;
+}
+.quick-add small,
+.inbox-hint {
+  color: var(--muted);
+}
+.quick-error {
+  margin: 0;
+  color: var(--rose);
+}
+.inbox-row .stretch {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.inbox-schedule.secondary {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding-inline: 8px;
+}
 .planner-summary a:not(.phone-label) {
   display: inline-flex;
   gap: 6px;
