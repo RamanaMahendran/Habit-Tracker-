@@ -12,6 +12,8 @@ import {
   Sprout,
   HeartPulse,
   CalendarDays,
+  ListTodo,
+  Repeat2,
   MessageCircle,
   ChartNoAxesColumnIncreasing,
   Plus,
@@ -68,6 +70,7 @@ import {
 } from "@/lib/habits";
 import { answerPlan, type Reply } from "@/lib/planning-assistant";
 import { quickAddTask } from "@/lib/quick-add";
+import { todayTimeline } from "@/lib/today-timeline";
 import { KnowledgeBook } from "@/components/knowledge-book";
 import { periodBounds, type ProgressPeriod } from "@/lib/progress-period";
 import {
@@ -120,6 +123,15 @@ function Badge({ cat }: { cat: string }) {
   return (
     <span className="badge" data-category={cat} aria-hidden="true">
       <Icon size={21} />
+    </span>
+  );
+}
+function TimelineBadge({ row }: { row: Row }) {
+  const task = isTask(row);
+  const Icon = task ? ListTodo : Repeat2;
+  return (
+    <span className="timeline-badge" data-kind={task ? "task" : "habit"} aria-hidden="true">
+      <Icon size={16} />
     </span>
   );
 }
@@ -760,6 +772,10 @@ export default function App() {
   const monday = moveDay(day, -((dateObj(day).getUTCDay() + 6) % 7)),
     todayRows = journal.checkIns(today),
     due = todayRows.filter((r) => isOverdue(r, now));
+  const timeline = tab === "Planner" && view === "Scheduled" && day === today
+    ? todayTimeline(todayRows, now)
+    : null;
+  const upNext = timeline?.next;
   const sounded = useRef(new Set<string>());
   const notified = useRef(new Set<string>());
   const [dismissed, setDismissed] = useState<string[]>([]);
@@ -954,7 +970,7 @@ export default function App() {
     }
     return false;
   }
-  const renderScheduledRow = (r: Row, showTaskDate = false) => (
+  const renderScheduledRow = (r: Row, showTaskDate = false, showType = false) => (
       <div
         className="habitrow scheduled-habit"
         key={r.id + r.day + r.slot}
@@ -983,7 +999,7 @@ export default function App() {
             </span>
           </button>
         )}
-        <Badge cat={r.category} />
+        {showType ? <TimelineBadge row={r} /> : <Badge cat={r.category} />}
         <div className="stretch">
           <b>{r.title}</b>
           <small>
@@ -1522,6 +1538,35 @@ export default function App() {
               <small id="quick-task-hint">No date? Save to Inbox. Add details with “note: …”.</small>
               {quickError && <p className="quick-error" role="alert">{quickError}</p>}
             </form>
+            {upNext && (
+              <section className="up-next" aria-label="Up next">
+                <TimelineBadge row={upNext} />
+                <div className="up-next-details">
+                  <h2>Up next</h2>
+                  <b>{upNext.title}</b>
+                  <small>
+                    {displayTime(upNext.time)} · {isTask(upNext) ? "Task" : "Habit"}
+                    {isOverdue(upNext, now) && " · Overdue"}
+                    {upNext.reviewPreviousDay && " · For " + displayDay(upNext.day, { month: "short", day: "numeric" })}
+                  </small>
+                </div>
+                {timeline?.ready && (
+                  upNext.checkInStyle === "watched-missed" ? (
+                    <CheckInButtons row={upNext} disabled={busy} onMark={mark} />
+                  ) : (
+                    <button
+                      type="button"
+                      className="primary"
+                      aria-label={"Mark " + upNext.title + " done"}
+                      disabled={busy}
+                      onClick={() => mark(upNext, "Done")}
+                    >
+                      <Check size={15} aria-hidden="true" /> Done
+                    </button>
+                  )
+                )}
+              </section>
+            )}
             <div className="planner-summary" aria-label="Daily progress">
               <span>
                 <strong>
@@ -1529,8 +1574,8 @@ export default function App() {
                 </strong>{" "}
                 completed
               </span>
-              <a className="desktop-label" href="#check-ins">
-                <MessageCircle size={16} />
+              <a className={overdue ? "overdue-shortcut" : "desktop-label"} href="#check-ins">
+                <MessageCircle size={16} aria-hidden="true" />
                 {overdue ? `${overdue} overdue` : "Check-ins"}
               </a>
               <a className="phone-label" href="#habit-schedule">
@@ -1591,7 +1636,26 @@ export default function App() {
                 </div>
                 {view === "Scheduled" ? (
                   rows.length ? (
-                    rows.map((row) => renderScheduledRow(row))
+                    timeline ? (
+                      <div className="today-timeline">
+                        {timeline.groups.map((group) => (
+                          <section className="timeline-group" aria-label={group.title} key={group.title}>
+                            <h4>{group.title}</h4>
+                            {group.rows.map((row) => renderScheduledRow(row, false, true))}
+                          </section>
+                        ))}
+                        {([
+                          ["Outside today", timeline.outsideToday],
+                          ["Skipped", timeline.skipped],
+                          ["Completed", timeline.completed],
+                        ] as const).map(([title, items]) => items.length > 0 && (
+                          <details className="timeline-results" key={title}>
+                            <summary>{title} <span>{items.length}</span></summary>
+                            {items.map((row) => renderScheduledRow(row, false, true))}
+                          </details>
+                        ))}
+                      </div>
+                    ) : rows.map((row) => renderScheduledRow(row))
                   ) : (
                     <div className="empty">
                       <span className="empty-icon">

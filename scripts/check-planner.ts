@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { indexJournal, isInboxTask, isOverdue, type Entry, type Habit } from "../lib/habits";
 import { answerPlan } from "../lib/planning-assistant";
 import { quickAddTask } from "../lib/quick-add";
+import { todayTimeline } from "../lib/today-timeline";
 
 const day = "2026-11-25";
 const at = (clock: string) => new Date(day + "T" + clock + "+05:30");
@@ -385,3 +386,22 @@ assert.deepEqual(scheduledJournal.checkIns(day), []);
 assert.equal(scheduledJournal.checkIns("2026-11-27")[0].planNote, inbox.planNote);
 assert.equal(scheduledJournal.taskRows()[0].time, "18:00");
 console.log("Quick Add, Inbox and scheduling checks passed.");
+
+const [firstDose, laterDose] = journal.checkIns(day).filter((row) => row.id === flower.id);
+const timelineRows = [
+  { ...firstDose, status: "Done", actualTime: "08:30" },
+  { ...laterDose, next: true, time: "10:30" },
+  { ...laterDose, slot: "12:30", next: false, time: "12:30" },
+  { ...laterDose, slot: "21:30", next: false, outsideDay: true, time: "" },
+  { ...journal.checkIns(day).find((row) => row.id === walk.id)!, status: "Skipped" },
+];
+const timeline = todayTimeline(timelineRows, at("10:29:59"));
+assert.deepEqual(timeline.groups.map(({ title }) => title), ["Morning", "Afternoon"]);
+assert.equal(timeline.next?.time, "10:30");
+assert.equal(timeline.ready, false);
+assert.equal(todayTimeline(timelineRows, at("10:30:00")).ready, true);
+assert.equal(timeline.completed[0].actualTime, "08:30");
+assert.equal(timeline.skipped.length, 1);
+assert.equal(timeline.outsideToday.length, 1);
+assert.equal(todayTimeline(timelineRows.slice(2), at("15:00")).next, undefined);
+console.log("Today timeline grouping and check-in eligibility checks passed.");

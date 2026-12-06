@@ -1397,6 +1397,89 @@ footer {
   margin: 0;
   color: var(--rose);
 }
+.up-next {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border: 1px solid #d1e7df;
+  border-radius: 10px;
+  background: linear-gradient(110deg, var(--teal-soft), #fff 72%);
+}
+.up-next-details {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.up-next h2 {
+  margin: 0;
+  color: var(--teal);
+  font-weight: 700;
+}
+.up-next b,
+.up-next small {
+  display: block;
+}
+.up-next small {
+  color: var(--muted);
+}
+.up-next .primary,
+.up-next .secondary {
+  gap: 5px;
+  min-height: 44px;
+  padding-inline: 10px;
+}
+.up-next .check-in-actions {
+  flex-shrink: 0;
+}
+.timeline-badge {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--teal-soft);
+  color: var(--teal);
+}
+.timeline-badge[data-kind="task"] {
+  background: var(--violet-soft);
+  color: var(--violet);
+}
+.today-timeline .habitrow {
+  gap: 8px;
+  min-height: 48px;
+  padding-block: 5px;
+}
+.today-timeline .stretch {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.timeline-group + .timeline-group,
+.timeline-results {
+  margin-top: 8px;
+}
+.timeline-group h4,
+.timeline-results summary {
+  margin: 0;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: var(--blue-soft);
+  color: var(--blue);
+  font-weight: 650;
+}
+.timeline-results summary {
+  min-height: 44px;
+  align-content: center;
+  background: #f1f4fa;
+  color: var(--ink);
+  cursor: pointer;
+}
+.timeline-results summary span {
+  float: right;
+  color: var(--muted);
+}
 .inbox-row .stretch {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -1417,6 +1500,13 @@ footer {
 .planner-summary a.phone-label {
   color: inherit;
   font-weight: 650;
+}
+.planner-summary a.overdue-shortcut {
+  min-height: 44px;
+  padding-inline: 8px;
+  border-radius: 7px;
+  background: var(--amber-soft);
+  color: var(--amber);
 }
 .planner-side {
   display: grid;

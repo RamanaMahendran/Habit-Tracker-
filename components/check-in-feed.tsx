@@ -83,6 +83,7 @@ export function CheckInFeed({
       className="card chat check-in-feed"
       id="check-ins"
       aria-label="Check-ins"
+      tabIndex={-1}
     >
       <div className="chathead">
         <div>
