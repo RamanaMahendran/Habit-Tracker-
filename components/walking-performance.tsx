@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { displayDay, type Row } from "@/lib/habits";
-import type { ProgressPeriod } from "@/lib/progress-period";
+import { hasMonthlyTrend, type ProgressPeriod } from "@/lib/progress-period";
 import type { AndroidBridge } from "@/lib/android-bridge";
 
 export const isWalkingHabit = (title: string) => /\bwalk(?:s|ing)?\b/i.test(title);
@@ -110,7 +110,7 @@ export function WalkingPerformance({
   data: ReturnType<typeof useWalkingReport>;
 }) {
   const daily = period === "Day";
-  const monthly = period === "12 months";
+  const monthly = hasMonthlyTrend(period);
   const days = useMemo(
     () => (report?.days ?? []).filter((day) =>
       report?.includesDuration || !completedDays || completedDays.has(day.date)),

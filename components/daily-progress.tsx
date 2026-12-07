@@ -2,6 +2,7 @@ import { checkInLabel } from "@/lib/check-in-labels";
 import { useMemo, useRef } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import {
+  hasMonthlyTrend,
   periods,
   shiftPeriod,
   trendBuckets,
@@ -13,6 +14,7 @@ import {
   dateObj,
   indiaDay,
   isOverdue,
+  isTask,
   moveDay,
   reminderDay,
   type Row,
@@ -29,6 +31,8 @@ import {
   walkingGoalProgress,
   WalkingPerformance,
 } from "@/components/walking-performance";
+import { PeriodComparison } from "@/components/progress-comparison";
+import type { PeriodComparisonData } from "@/lib/progress-comparison";
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -119,6 +123,36 @@ export function progressStatus(row: Row, now: Date, today: string) {
   if (row.rolling && !row.next) return "Estimated";
   if (!row.time) return "Anytime";
   return isOverdue(row, now) ? "Overdue" : "Upcoming";
+}
+
+function DailyBreakdown({ rows, now, today }: { rows: Row[]; now: Date; today: string }) {
+  return (
+    <div className="daily-breakdown" aria-label="Daily completion by type">
+      {["Habits", "Tasks"].map((type) => {
+        const counts = new Map([
+          ["Completed", 0], ["Skipped", 0], ["Overdue", 0],
+          ["Upcoming", 0], ["Anytime", 0], ["Unrecorded", 0],
+        ]);
+        for (const row of rows) {
+          if (isTask(row) !== (type === "Tasks")) continue;
+          const status = progressStatus(row, now, today);
+          const label = status === "Done" ? "Completed" : status === "Estimated" ? "Upcoming" : status;
+          counts.set(label, (counts.get(label) ?? 0) + 1);
+        }
+        const visible = [...counts].filter(([, count]) => count > 0);
+        return visible.length > 0 && (
+          <section key={type} aria-label={type}>
+            <h3>{type}</h3>
+            <dl>
+              {visible.map(([label, count]) => (
+                <div key={label}><dt>{label}</dt><dd>{count}</dd></div>
+              ))}
+            </dl>
+          </section>
+        );
+      })}
+    </div>
+  );
 }
 export function timingNote(r: Row) {
   if (r.status !== "Done" || !r.actualTime) return "";
@@ -237,6 +271,9 @@ export function ProgressDashboard({
   onDay,
   rows,
   now,
+  firstDay,
+  comparison,
+  compareByHabit,
   android,
   walkingSelected = false,
   goal,
@@ -249,6 +286,9 @@ export function ProgressDashboard({
   onDay: (d: string) => void;
   rows: Row[];
   now: Date;
+  firstDay: string;
+  comparison?: PeriodComparisonData;
+  compareByHabit: boolean;
   android?: AndroidBridge;
   walkingSelected?: boolean;
   goal?: HabitGoal;
@@ -289,6 +329,9 @@ export function ProgressDashboard({
   const monthPicker = period === "1 month" || period === "12 months";
   const showCalendar = period === "1 week" || period === "1 month";
   const today = indiaDay(now);
+  const thisYear = Number(today.slice(0, 4));
+  const selectedYear = Math.min(Number(day.slice(0, 4)), thisYear);
+  const firstYear = Math.min(Number(firstDay.slice(0, 4)), selectedYear);
   const dateLabel = (d: string) =>
     displayDay(d, { month: "short", day: "numeric", year: "numeric" });
   const selectPeriod = (p: ProgressPeriod) => {
@@ -307,7 +350,18 @@ export function ProgressDashboard({
             {period === "Day" ? "Progress by category" : "Progress by time"}
           </h2>
         </div>
-        <label>
+        {period === "Year" ? (
+          <label>
+            Calendar year
+            <select
+              value={selectedYear}
+              onChange={(event) => onDay(event.target.value + "-01-01")}
+            >
+              {Array.from({ length: thisYear - firstYear + 1 }, (_, i) => thisYear - i)
+                .map((year) => <option key={year}>{year}</option>)}
+            </select>
+          </label>
+        ) : <label>
           {period === "Day"
             ? "Day · IST"
             : period === "12 months"
@@ -331,7 +385,7 @@ export function ProgressDashboard({
                 onDay(monthPicker ? value + "-01" : value);
             }}
           />
-        </label>
+        </label>}
       </div>
       <div className="period-tabs" role="group" aria-label="Dashboard period">
         {periods.map((p) => (
@@ -350,6 +404,7 @@ export function ProgressDashboard({
           <button
             className="iconbtn"
             aria-label="Previous period"
+            disabled={period === "Year" && selectedYear <= firstYear}
             onClick={() =>
               onDay(
                 shiftPeriod(period, period === "12 months" ? day : start, -1),
@@ -389,7 +444,7 @@ export function ProgressDashboard({
       {goal && matchingGoalPeriod && (
         <progress aria-label="Numeric goal progress" value={Math.min(goalTotal, goal.target)} max={goal.target} />
       )}
-      {scheduled.length ? (
+      {scheduled.length > 0 && (
         <>
           <div className="day-total">
             <strong>
@@ -402,6 +457,11 @@ export function ProgressDashboard({
             value={done}
             max={scheduled.length}
           />
+        </>
+      )}
+      {comparison && <PeriodComparison data={comparison} year={period === "Year"} byHabit={compareByHabit} />}
+      {scheduled.length ? (
+        <>
           {period !== "Day" && (
             <div className="band-grid">
               {["Morning", "Afternoon", "Evening", "Night", "Anytime"].map(
@@ -420,7 +480,7 @@ export function ProgressDashboard({
               )}
             </div>
           )}
-          {period === "12 months" && (
+          {hasMonthlyTrend(period) && (
             <div className="period-trend">
               <h3>Monthly completion</h3>
               <div className="trend-labels">
@@ -457,15 +517,10 @@ export function ProgressDashboard({
               ))}
             </div>
           )}
-          {period === "Day" && (
-            <DailyCheckIns
-              rows={scheduled}
-              now={now}
-              today={today}
-              android={android}
-              showWalking={!walkingSelected}
-            />
-          )}
+          {period === "Day" && <>
+            <DailyBreakdown rows={scheduled} now={now} today={today} />
+            <DailyCheckIns rows={scheduled} now={now} today={today} android={android} showWalking={!walkingSelected} />
+          </>}
         </>
       ) : !showCalendar ? (
         <p className="empty">

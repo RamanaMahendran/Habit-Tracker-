@@ -1,7 +1,9 @@
 import { dateObj, displayDay, moveDay, type Row } from "./habits";
 
-export const periods = ["Day", "1 week", "1 month", "12 months"] as const;
+export const periods = ["Day", "1 week", "1 month", "12 months", "Year"] as const;
 export type ProgressPeriod = (typeof periods)[number];
+export const hasMonthlyTrend = (period: ProgressPeriod) => period === "Year" || period === "12 months";
+export type DateRange = { start: string; end: string };
 function monthStart(date: string, offset = 0) {
   const first = dateObj(date.slice(0, 7) + "-01");
   first.setUTCMonth(first.getUTCMonth() + offset);
@@ -14,6 +16,10 @@ export function periodBounds(
 ) {
   if (period === "Day") return { start: selected, end: selected };
   const anchor = selected > today ? today : selected;
+  if (period === "Year") {
+    const year = anchor.slice(0, 4);
+    return { start: year + "-01-01", end: year === today.slice(0, 4) ? today : year + "-12-31" };
+  }
   const start =
     period === "1 week"
       ? moveDay(anchor, -((dateObj(anchor).getUTCDay() + 6) % 7))
@@ -27,7 +33,31 @@ export function periodBounds(
 export function shiftPeriod(period: ProgressPeriod, day: string, step: -1 | 1) {
   if (period === "Day" || period === "1 week")
     return moveDay(day, (period === "Day" ? 1 : 7) * step);
+  if (period === "Year") return monthStart(day.slice(0, 4) + "-01-01", 12 * step);
   return monthStart(day, step * (period === "12 months" ? 12 : 1));
+}
+
+export function comparisonRanges(period: ProgressPeriod, range: DateRange, today: string) {
+  if (period !== "1 month" && period !== "Year") return;
+  const current = { ...range, end: range.end === today ? moveDay(today, -1) : range.end };
+  const previousStart = shiftPeriod(period, range.start, -1);
+  const previousEnd = moveDay(range.start, -1);
+  const inProgress = range.end === today;
+  if (inProgress && current.end >= current.start) {
+    if (period === "1 month") {
+      const days = Math.min(Number(current.end.slice(-2)), Number(previousEnd.slice(-2)));
+      current.end = moveDay(current.start, days - 1);
+      return { current, previous: { start: previousStart, end: moveDay(previousStart, days - 1) } };
+    }
+    // Compare the same calendar date, clamping February 29 to February 28.
+    const previousMonth = previousStart.slice(0, 4) + current.end.slice(4, 7) + "-01";
+    const lastDay = Number(moveDay(monthStart(previousMonth, 1), -1).slice(-2));
+    return { current, previous: {
+      start: previousStart,
+      end: moveDay(previousMonth, Math.min(Number(current.end.slice(-2)), lastDay) - 1),
+    } };
+  }
+  return { current, previous: { start: previousStart, end: inProgress ? moveDay(previousStart, -1) : previousEnd } };
 }
 export function trendBuckets(
   start: string,
@@ -35,7 +65,7 @@ export function trendBuckets(
   period: ProgressPeriod,
   rows: Row[],
 ) {
-  const monthly = period === "12 months";
+  const monthly = hasMonthlyTrend(period);
   const buckets = new Map<
     string,
     { day: string; label: string; total: number; done: number }

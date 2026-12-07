@@ -1045,7 +1045,8 @@ footer {
   display: grid;
   gap: 3px;
 }
-.day-heading input {
+.day-heading input,
+.day-heading select {
   font: inherit;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -1169,6 +1170,107 @@ footer {
 }
 .period-dates button:disabled {
   opacity: 0.35;
+}
+.daily-breakdown,
+.comparison-rates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.daily-breakdown,
+.progress-comparison {
+  margin-block: 14px;
+}
+.daily-breakdown section,
+.comparison-rates > div {
+  min-width: 0;
+  padding: 8px 10px;
+  background: var(--blue-soft);
+  border-radius: 8px;
+}
+.daily-breakdown h3,
+.progress-comparison h3,
+.daily-breakdown dl,
+.daily-breakdown dd {
+  margin: 0;
+}
+.daily-breakdown dl {
+  margin-top: 4px;
+}
+.daily-breakdown dl > div,
+.comparison-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.daily-breakdown dt {
+  color: var(--muted);
+}
+.daily-breakdown dd {
+  font-weight: 700;
+}
+.progress-comparison {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.comparison-heading {
+  margin-bottom: 8px;
+}
+.comparison-rates small,
+.habit-comparison td small {
+  display: block;
+  color: var(--muted);
+}
+.comparison-rates > div > div {
+  margin-top: 4px;
+}
+.comparison-rates > div > div small {
+  display: inline;
+}
+.comparison-note {
+  margin: 7px 0 0;
+  color: var(--muted);
+}
+.comparison-empty {
+  color: var(--muted);
+}
+.comparison-change {
+  font-weight: 700;
+  white-space: nowrap;
+}
+.comparison-change[data-change="1"] {
+  color: var(--teal);
+}
+.comparison-change[data-change="-1"] {
+  color: var(--rose);
+}
+.habit-comparison {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+  border-collapse: collapse;
+  margin-top: 8px;
+}
+.habit-comparison-name {
+  width: 34%;
+}
+.habit-comparison th,
+.habit-comparison td {
+  padding: 7px 3px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.habit-comparison th:first-child {
+  text-align: left;
+}
+@media (max-width: 700px) {
+  .period-tabs button {
+    min-height: 44px;
+    padding-inline: 8px;
+  }
 }
 .completion-calendar {
   margin-top: 20px;

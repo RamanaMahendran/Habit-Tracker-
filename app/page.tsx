@@ -71,7 +71,7 @@ import { answerPlan, type Reply } from "@/lib/planning-assistant";
 import { quickAddTask } from "@/lib/quick-add";
 import { todayTimeline } from "@/lib/today-timeline";
 import { KnowledgeBook } from "@/components/knowledge-book";
-import { periodBounds, type ProgressPeriod } from "@/lib/progress-period";
+import { comparisonRanges, periodBounds, type ProgressPeriod } from "@/lib/progress-period";
 import {
   productivityAreas,
   productivityArea,
@@ -848,15 +848,23 @@ export default function App() {
         : [],
     [tab, readRows, bounds.start, bounds.end],
   );
-  const dashboardRows = useMemo(
-    () =>
-      periodRows.filter(
-        (row) =>
-          (!activityHabit || row.id === activityHabit) &&
-          (area === "All" || productivityArea(row.category) === area),
-      ),
-    [activityHabit, area, periodRows],
+  const matchesDashboardFilter = useCallback(
+    (row: Row) => (!activityHabit || row.id === activityHabit) &&
+      (area === "All" || productivityArea(row.category) === area),
+    [activityHabit, area],
   );
+  const dashboardRows = useMemo(() => periodRows.filter(matchesDashboardFilter), [periodRows, matchesDashboardFilter]);
+  const comparison = useMemo(() => {
+    if (tab !== "Analytics") return;
+    const ranges = comparisonRanges(dashboardPeriod, { start: bounds.start, end: bounds.end }, today);
+    if (!ranges) return;
+    return {
+      ...ranges,
+      currentRows: dashboardRows.filter((row) => row.day <= ranges.current.end),
+      previousRows: readRows(ranges.previous.start, ranges.previous.end)
+        .filter((row) => !row.outsideDay && matchesDashboardFilter(row)),
+    };
+  }, [tab, dashboardPeriod, bounds.start, bounds.end, today, dashboardRows, readRows, matchesDashboardFilter]);
   const selectedHabit = journal.current.find((habit) => habit.id === activityHabit);
   const history = useMemo(() => {
     if (period === "dashboard") return dashboardRows;
@@ -1943,6 +1951,9 @@ export default function App() {
               onDay={changeDashboardDay}
               rows={dashboardRows}
               now={now}
+              firstDay={journal.first}
+              comparison={comparison}
+              compareByHabit={!activityHabit && dashboardPeriod === "1 month"}
               android={android}
               walkingSelected={!!selectedHabit && isWalkingHabit(selectedHabit.title)}
               goal={selectedHabit?.goal}

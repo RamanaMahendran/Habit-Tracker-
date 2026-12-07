@@ -2,6 +2,7 @@ import { checkInLabel, customCheckInStatus } from "../lib/check-in-labels";
 import { productivityArea } from "../lib/productivity";
 import { formatRecoveryCode, parseRecoveryCode } from "../lib/journal-key";
 import {
+  comparisonRanges,
   periodBounds,
   shiftPeriod,
   trendBuckets,
@@ -13,6 +14,7 @@ import { indexJournal, isInboxTask, isOverdue, type Entry, type Habit } from "..
 import { answerPlan } from "../lib/planning-assistant";
 import { quickAddTask } from "../lib/quick-add";
 import { todayTimeline } from "../lib/today-timeline";
+import { completionRate, habitComparisons } from "../lib/progress-comparison";
 
 const day = "2026-11-25";
 const at = (clock: string) => new Date(day + "T" + clock + "+05:30");
@@ -204,6 +206,39 @@ assert.equal(
   29,
 );
 console.log("Calendar ranges and progress totals passed.");
+
+const compare = (period: "Year" | "1 month", date: string, today = date) =>
+  comparisonRanges(period, periodBounds(period, date, today), today);
+assert.deepEqual(compare("1 month", "2026-12-07"), {
+  current: { start: "2026-12-01", end: "2026-12-06" },
+  previous: { start: "2026-11-01", end: "2026-11-06" },
+});
+assert.deepEqual(compare("1 month", "2026-03-31"), {
+  current: { start: "2026-03-01", end: "2026-03-28" },
+  previous: { start: "2026-02-01", end: "2026-02-28" },
+});
+assert.deepEqual(compare("1 month", "2026-02-12", "2026-12-07"), {
+  current: { start: "2026-02-01", end: "2026-02-28" },
+  previous: { start: "2026-01-01", end: "2026-01-31" },
+});
+assert.deepEqual(compare("Year", "2024-03-01"), {
+  current: { start: "2024-01-01", end: "2024-02-29" },
+  previous: { start: "2023-01-01", end: "2023-02-28" },
+});
+assert.deepEqual(compare("Year", "2026-01-01"), {
+  current: { start: "2026-01-01", end: "2025-12-31" },
+  previous: { start: "2025-01-01", end: "2024-12-31" },
+});
+assert.equal(shiftPeriod("Year", "2026-11-25", -1), "2025-01-01");
+assert.equal(trendBuckets("2026-01-01", "2026-11-25", "Year", sample).length, 11);
+assert.deepEqual(completionRate(sample), { done: 1, total: 5, percent: 20 });
+assert.equal(completionRate([]).percent, null);
+const compareHabits = habitComparisons([...sample, { ...sample[0], id: "task", repeat: "Once" }],
+  [{ ...sample[0], title: "Old name", status: "Done" }]);
+assert.equal(compareHabits.length, 1);
+assert.equal(compareHabits[0].title, "Flower Essence");
+assert.equal(compareHabits[0].previous.percent, 100);
+console.log("Monthly comparisons and calendar-year progress checks passed.");
 
 const sampleKey = "0123456789abcdef".repeat(4);
 const code = formatRecoveryCode(sampleKey);
