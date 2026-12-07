@@ -2,7 +2,6 @@
 import {
   useState,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useCallback,
@@ -656,25 +655,6 @@ function validHabitDetails(habit: Habit) {
 export default function App() {
   useAudioUnlock();
   const android = useAndroidBridge();
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    const standalone = window.matchMedia(
-      "(display-mode: standalone), (display-mode: fullscreen)",
-    );
-    const ua = navigator.userAgent;
-    const embedded = /\bwv\b|Version\/4\.0/.test(ua);
-    const apply = () =>
-      root.toggleAttribute(
-        "data-android-app",
-        Boolean(android) || (/Android/i.test(ua) && (standalone.matches || embedded)),
-      );
-    apply();
-    standalone.addEventListener("change", apply);
-    return () => {
-      standalone.removeEventListener("change", apply);
-      root.removeAttribute("data-android-app");
-    };
-  }, [android]);
   const {
     events,
     snapshot,

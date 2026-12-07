@@ -17,6 +17,7 @@
   --amber-soft: #fff0cd;
   --orange: #8a421f;
   --orange-soft: #ffebdc;
+  /* The Android container already accounts for its system bars and cutouts. */
   --app-safe-top: env(safe-area-inset-top, 0px);
   --app-safe-bottom: env(safe-area-inset-bottom, 0px);
   scroll-padding-top: var(--app-safe-top);
@@ -26,11 +27,6 @@
   line-height: 1.45;
   color: var(--ink);
   background: var(--page);
-}
-:root[data-android-app] {
-  /* Some installed Android views paint behind the bars with zero CSS insets. */
-  --app-safe-top: max(36px, env(safe-area-inset-top, 0px));
-  --app-safe-bottom: max(28px, env(safe-area-inset-bottom, 0px));
 }
 h1,
 h2,
@@ -52,6 +48,7 @@ body {
   margin: 0;
   padding-top: var(--app-safe-top);
   min-height: 100vh;
+  min-height: 100dvh;
   background:
     radial-gradient(ellipse 680px 420px at 9% 4%, var(--violet-soft), transparent 82%),
     radial-gradient(ellipse 650px 390px at 100% 10%, var(--blue-soft), transparent 85%),
