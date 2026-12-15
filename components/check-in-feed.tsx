@@ -5,6 +5,7 @@ import {
   displayDay,
   displayTime,
   indiaTime,
+  isTask,
   type CheckIn,
   type Entry,
   type Row,
@@ -69,7 +70,7 @@ export function CheckInFeed({
         <button
           className="iconbtn"
           type="button"
-          aria-label={`Edit ${row.title}`}
+          aria-label={(isTask(row) ? "Task options for " : "Edit ") + row.title}
           onClick={() => onEdit(row)}
         >
           <Ellipsis size={19} />

@@ -1450,6 +1450,52 @@ footer {
   background: linear-gradient(105deg, var(--teal-soft), var(--blue-soft));
   border: 1px solid #cbdee9;
 }
+.planner-completion {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.completion-leaf {
+  position: relative;
+  display: inline-grid;
+  color: var(--teal);
+}
+.completion-leaf-fill {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  transition: clip-path 280ms ease-out;
+}
+.completion-leaf-fill svg {
+  fill: currentColor;
+}
+.task-actions {
+  display: grid;
+  gap: 14px;
+}
+.task-actions > button,
+.task-actions form > button {
+  justify-self: start;
+}
+.task-actions h3 {
+  margin: 0 0 6px;
+}
+.later-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.task-actions .fields {
+  margin-top: 10px;
+}
+.task-actions button {
+  min-height: 44px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .completion-leaf-fill {
+    transition: none;
+  }
+}
 .quick-add.card {
   display: grid;
   gap: 6px;

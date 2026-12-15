@@ -200,6 +200,7 @@ function Modal({
   return (
     <dialog
       ref={ref}
+      aria-label={title}
       onCancel={close}
       onClick={(e) => {
         if (e.target === ref.current) close();
@@ -689,6 +690,9 @@ export default function App() {
     [now, setNow] = useState(() => new Date()),
     [view, setView] = useState<PlannerView>("Scheduled"),
     [draft, setDraft] = useState<Habit | null>(null),
+    [taskActions, setTaskActions] = useState<{ id: string; day: string } | null>(null),
+    [laterDate, setLaterDate] = useState<string | null>(null),
+    [laterFailed, setLaterFailed] = useState(false),
     [editing, setEditing] = useState(false),
     [reviewingQuickAdd, setReviewingQuickAdd] = useState(false),
     [quickText, setQuickText] = useState(""),
@@ -723,6 +727,13 @@ export default function App() {
     scheduled = rows.filter((r) => !r.outsideDay),
     done = scheduled.filter((r) => r.status === "Done").length,
     overdue = pendingCheckIns.length;
+  const laterTask = taskActions && !closedTasks.some((row) => row.id === taskActions.id)
+    ? openTasks.find((row) => row.id === taskActions.id && row.day === taskActions.day)
+    : undefined;
+  const tomorrow = moveDay(today, 1);
+  const laterMin = laterTask && reminderDay(laterTask) >= tomorrow
+    ? moveDay(reminderDay(laterTask), 1)
+    : tomorrow;
   const deviceReminders = useMemo(() => {
     if (!android || state === "Connecting" ||
       (state !== "Cloud synced" && !journal.current.length)) return null;
@@ -905,6 +916,30 @@ export default function App() {
       payload: { ...h, ...classification(h) },
     };
   }
+  function canPostpone(row: Row) {
+    return row.status === "Pending" && isTask(row) &&
+      openTasks.some((task) => task.id === row.id && task.day === row.day) &&
+      !closedTasks.some((task) => task.id === row.id);
+  }
+  function openPlanActions(row: Row) {
+    if (canPostpone(row)) {
+      setLaterDate(null);
+      setLaterFailed(false);
+      setTaskActions({ id: row.id, day: row.day });
+    } else {
+      edit(journal.current.find((item) => item.id === row.id) || row);
+    }
+  }
+  async function postpone(date: string) {
+    if (!laterTask || busy || date < laterMin) return;
+    setLaterFailed(false);
+    if (await save([{ ...planChange(laterTask), postponeTo: date }])) {
+      setTaskActions(null);
+      setToast("Moved to " + displayDay(date, { weekday: "short", day: "numeric", month: "short" }));
+    } else {
+      setLaterFailed(true);
+    }
+  }
   async function mark(
     r: Row,
     status: string,
@@ -1037,12 +1072,8 @@ export default function App() {
         </div>
         <button
           className="iconbtn"
-          aria-label={"Edit " + r.title}
-          onClick={() =>
-            edit(
-              journal.current.find((h) => h.id === r.id) || r,
-            )
-          }
+          aria-label={(canPostpone(r) ? "Task options for " : "Edit ") + r.title}
+          onClick={() => openPlanActions(r)}
         >
           <Ellipsis />
         </button>
@@ -1556,11 +1587,17 @@ export default function App() {
               </section>
             )}
             <div className="planner-summary" aria-label="Daily progress">
-              <span>
-                <strong>
-                  {done} / {scheduled.length}
-                </strong>{" "}
-                completed
+              <span className="planner-completion">
+                {day === today && (
+                  <span className="completion-leaf" aria-hidden="true">
+                    <Leaf size={21} />
+                    <span className="completion-leaf-fill"
+                      style={{ clipPath: `inset(${scheduled.length ? 100 * (1 - done / scheduled.length) : 100}% 0 0)` }}>
+                      <Leaf size={21} />
+                    </span>
+                  </span>
+                )}
+                <span><strong>{done} / {scheduled.length}</strong> completed</span>
               </span>
               <a className={overdue ? "overdue-shortcut" : "desktop-label"} href="#check-ins">
                 <MessageCircle size={16} aria-hidden="true" />
@@ -1771,9 +1808,7 @@ export default function App() {
                   events={events}
                   busy={busy}
                   onMark={mark}
-                  onEdit={(r) =>
-                    edit(journal.current.find((h) => h.id === r.id) || r)
-                  }
+                  onEdit={openPlanActions}
                 >
                   <form className="chatcompose" onSubmit={send}>
                     <input
@@ -2195,6 +2230,41 @@ export default function App() {
               Save check-in
             </button>
           </form>
+        </Modal>
+      )}
+      {taskActions && (
+        <Modal title={laterTask?.title || "Task options"} close={() => setTaskActions(null)}>
+          {laterTask ? (
+            <div className="task-actions">
+              <button type="button" className="secondary" disabled={busy} onClick={() => {
+                setTaskActions(null);
+                edit(journal.current.find((item) => item.id === laterTask.id) || laterTask);
+              }}>
+                <SquarePen size={15} aria-hidden="true" /> Edit task
+              </button>
+              <section aria-label="Later">
+                <h3>Later</h3>
+                <div className="later-actions">
+                  <button type="button" className="secondary" disabled={busy} onClick={() => void postpone(laterMin)}>
+                    {laterMin === tomorrow ? "Tomorrow" : displayDay(laterMin, { weekday: "short", day: "numeric", month: "short" })}
+                  </button>
+                  <button type="button" className="secondary" disabled={busy} onClick={() => setLaterDate(laterMin)}>
+                    Pick a date
+                  </button>
+                </div>
+                {laterDate !== null && (
+                  <form className="fields" onSubmit={(event) => { event.preventDefault(); void postpone(laterDate); }}>
+                    <label>New date
+                      <input type="date" required min={laterMin} value={laterDate}
+                        onChange={(event) => setLaterDate(event.target.value)} />
+                    </label>
+                    <button type="submit" className="primary" disabled={busy || laterDate < laterMin}>Move task</button>
+                  </form>
+                )}
+                {laterFailed && <p role="alert">{error || "Could not move this task. Try again."}</p>}
+              </section>
+            </div>
+          ) : <p>This task has changed.</p>}
         </Modal>
       )}
       {draft && (

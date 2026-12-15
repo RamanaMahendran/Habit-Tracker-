@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { jwtVerify, SignJWT } from "jose";
 import { owner } from "@/lib/journal-owner";
-import { indiaTime, type Row } from "@/lib/habits";
+import { indiaTime, isTask, type Row } from "@/lib/habits";
 import { digest, dueRows, reminderReceipt, supportedEndpoint } from "@/lib/reminder-push";
 
 export const dynamic = "force-dynamic";
@@ -92,8 +92,13 @@ export async function POST(req: Request) {
       WHERE owner=? AND habit=? AND day=? AND kind='status'
         AND COALESCE(json_extract(payload,'$.slot'),'')=?
       ORDER BY seq DESC LIMIT 1
-    ),'Pending')='Pending'`)
+    ),'Pending')='Pending' AND (?=0 OR ?=(
+      SELECT json_extract(payload,'$.start') FROM habit_journal
+      WHERE owner=? AND habit=? AND kind='plan' AND COALESCE(json_extract(payload,'$.archived'),0)=0
+        AND seq=(SELECT MAX(seq) FROM habit_journal WHERE owner=? AND habit=? AND kind='plan')
+    ))`)
     .bind(user, crypto.randomUUID(), row.id, row.day, payload, now.toISOString(),
-      body.receipt, body.stamp, user, row.id, row.day, row.slot).run();
+      body.receipt, body.stamp, user, row.id, row.day, row.slot,
+      isTask(row) ? 1 : 0, row.day, user, row.id, user, row.id).run();
   return result.meta.changes ? reply(204) : reply(409);
 }

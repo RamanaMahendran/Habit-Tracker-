@@ -7,6 +7,7 @@ export type Change = {
   kind: "plan" | "status";
   day: string;
   payload: Habit | CheckIn;
+  postponeTo?: string;
 };
 
 export type PendingCheckIn = {

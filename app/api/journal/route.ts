@@ -178,7 +178,7 @@ export async function POST(req: Request) {
   const batch = body?.events;
   if (!Array.isArray(batch) || batch.length < 1 || batch.length > 8)
     return reply({ error: "Invalid change." }, 400);
-  const ops = [],
+  const ops: { statement: D1PreparedStatement; uid: string }[] = [],
     today = indiaDay();
   for (const e of batch) {
     if (!e || !uuid(e.uid) || !uuid(e.habit) || !e.payload || !date(e.day))
@@ -188,6 +188,41 @@ export async function POST(req: Request) {
       .bind(user, e.uid)
       .first();
     if (saved) continue;
+    if (e.postponeTo !== undefined) {
+      if (batch.length !== 1 || e.kind !== "plan" || !date(e.postponeTo) ||
+          !date(e.payload.start) || e.postponeTo <= today)
+        return reply({ error: "Choose a future date for this task." }, 400);
+      const from = e.payload.start as string;
+      // Match the current task and its latest check-ins in the same write so
+      // an edit on another device cannot overwrite its reminder or history.
+      const moved = await env.DB!.prepare(`
+        INSERT INTO habit_journal(owner,uid,habit,kind,day,payload,created)
+        SELECT plan.owner,?,plan.habit,'plan',?,
+          json_set(plan.payload,'$.start',CASE WHEN json_extract(plan.payload,'$.reviewPreviousDay')=1
+            THEN date(?,'-1 day') ELSE ? END),?
+        FROM habit_journal plan
+        WHERE plan.seq=(SELECT MAX(seq) FROM habit_journal WHERE owner=? AND habit=? AND kind='plan')
+          AND json_extract(plan.payload,'$.repeat')='Once'
+          AND COALESCE(json_extract(plan.payload,'$.archived'),0)=0
+          AND json_extract(plan.payload,'$.start')=?
+          AND ?>CASE WHEN json_extract(plan.payload,'$.reviewPreviousDay')=1
+            THEN date(?,'+1 day') ELSE ? END
+          AND NOT EXISTS (
+            SELECT 1 FROM (
+              SELECT json_extract(payload,'$.status') AS status,
+                row_number() OVER (PARTITION BY COALESCE(json_extract(payload,'$.slot'),'') ORDER BY seq DESC) AS latest
+              FROM habit_journal WHERE owner=? AND habit=? AND day=? AND kind='status'
+            ) WHERE latest=1 AND status<>'Pending'
+          )
+        ON CONFLICT(owner,uid) DO NOTHING
+      `).bind(e.uid, from < today ? from : today, e.postponeTo, e.postponeTo, new Date().toISOString(),
+        user, e.habit, from, e.postponeTo, from, from, user, e.habit, from).run();
+      if (!moved.meta.changes && !await env.DB!.prepare("SELECT 1 FROM habit_journal WHERE owner=? AND uid=?")
+        .bind(user, e.uid).first())
+        return reply({ error: "This task has changed. Refresh the planner and try again." }, 409);
+      continue;
+    }
+    let taskPlanSeq: number | null = null;
     let data,
       day = e.day;
     if (e.kind === "plan") {
@@ -274,16 +309,17 @@ export async function POST(req: Request) {
         return reply({ error: "Invalid check-in." }, 400);
       const plan = await env
         .DB!.prepare(
-          "SELECT payload FROM habit_journal WHERE owner=? AND habit=? AND kind='plan' AND day<=? ORDER BY seq DESC LIMIT 1",
+          "SELECT seq,payload FROM habit_journal WHERE owner=? AND habit=? AND kind='plan' AND day<=? ORDER BY seq DESC LIMIT 1",
         )
         .bind(user, e.habit, day)
-        .first<{ payload: string }>();
+        .first<{ seq: number; payload: string }>();
       if (!plan || !scheduled(JSON.parse(plan.payload) as Habit, day))
         return reply(
           { error: "This habit is not scheduled on that day." },
           409,
         );
       const h = JSON.parse(plan!.payload) as Habit;
+      if (isTask(h)) taskPlanSeq = plan.seq;
       if (h.reviewPreviousDay && moveDay(day, 1) > today)
         return reply(
           { error: "Log this check-in on or after its reminder date." },
@@ -371,10 +407,15 @@ export async function POST(req: Request) {
         ...(v.measurement ? { measurement: { value: v.measurement.value, unit: v.measurement.unit } } : {}),
       };
     } else return reply({ error: "Unknown change." }, 400);
-    ops.push(
-      env
+    ops.push({
+      uid: e.uid,
+      statement: env
         .DB!.prepare(
-          "INSERT INTO habit_journal(owner,uid,habit,kind,day,payload,created) VALUES(?,?,?,?,?,?,?) ON CONFLICT(owner,uid) DO NOTHING",
+          `INSERT INTO habit_journal(owner,uid,habit,kind,day,payload,created)
+          SELECT ?,?,?,?,?,?,? WHERE ? IS NULL OR ?=(
+            SELECT seq FROM habit_journal WHERE owner=? AND habit=? AND kind='plan' AND day<=?
+            ORDER BY seq DESC LIMIT 1
+          ) ON CONFLICT(owner,uid) DO NOTHING`,
         )
         .bind(
           user,
@@ -384,9 +425,21 @@ export async function POST(req: Request) {
           day,
           JSON.stringify(data),
           new Date().toISOString(),
+          taskPlanSeq,
+          taskPlanSeq,
+          user,
+          e.habit,
+          day,
         ),
-    );
+    });
   }
-  if (ops.length) await env.DB!.batch(ops);
+  if (ops.length) {
+    const results = await env.DB!.batch(ops.map(({ statement }) => statement));
+    for (const [i, result] of results.entries()) {
+      if (!result.meta.changes && !await env.DB!.prepare("SELECT 1 FROM habit_journal WHERE owner=? AND uid=?")
+        .bind(user, ops[i].uid).first())
+        return reply({ error: "This task has changed. Refresh the planner and try again." }, 409);
+    }
+  }
   return reply({ saved: true });
 }
