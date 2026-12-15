@@ -1,12 +1,12 @@
-import type { CheckIn, Entry, Habit } from "./habits";
+import type { Entry } from "./habits";
 import { journalKey } from "./journal-key";
 
 export type Change = {
   uid: string;
   habit: string;
-  kind: "plan" | "status";
+  kind: Entry["kind"];
   day: string;
-  payload: Habit | CheckIn;
+  payload: Entry["payload"];
   postponeTo?: string;
 };
 

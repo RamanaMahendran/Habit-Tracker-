@@ -1,5 +1,6 @@
 import { classification, topics } from "@/lib/categories";
 import { owner } from "@/lib/journal-owner";
+import { parseGoalMapChange } from "@/lib/goal-map";
 import { slotTimes } from "@/lib/interval";
 import { env } from "cloudflare:workers";
 import {
@@ -69,6 +70,8 @@ async function restoreBackup(user: string, events: unknown) {
           (value.repeat === "Custom days" && (!Array.isArray(value.weekdays) || !value.weekdays.length ||
             value.weekdays.some((day: number) => !Number.isInteger(day) || day < 0 || day > 6))))
         return reply({ error: "Invalid habit in backup." }, 400);
+    } else if (entry.kind === "goal-map") {
+      if (!parseGoalMapChange(value)) return reply({ error: "Invalid goal in backup." }, 400);
     } else if (entry.kind !== "status" || !["Done", "Skipped", "Pending"].includes(value.status) ||
         typeof value.note !== "string" || value.note.length > 1000 ||
         (value.slot !== undefined && typeof value.slot !== "string") ||
@@ -406,6 +409,10 @@ export async function POST(req: Request) {
         ...(actualTime ? { actualTime } : {}),
         ...(v.measurement ? { measurement: { value: v.measurement.value, unit: v.measurement.unit } } : {}),
       };
+    } else if (e.kind === "goal-map") {
+      data = parseGoalMapChange(e.payload);
+      if (!data) return reply({ error: "Check your goal details." }, 400);
+      day = today;
     } else return reply({ error: "Unknown change." }, 400);
     ops.push({
       uid: e.uid,

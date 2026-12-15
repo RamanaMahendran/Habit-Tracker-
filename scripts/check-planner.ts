@@ -14,6 +14,34 @@ import { indexJournal, isInboxTask, isOverdue, type Entry, type Habit } from "..
 import { answerPlan } from "../lib/planning-assistant";
 import { quickAddTask } from "../lib/quick-add";
 import { todayTimeline } from "../lib/today-timeline";
+import { countGoalCheckIns, parseGoalMapChange, readGoalMap } from "../lib/goal-map";
+
+const goalPlan: Habit = {
+  id: "walk-goal", title: "Walk", category: "Wellness", repeat: "Daily",
+  start: "2026-12-31", time: "07:00",
+};
+const goalEvents: Entry[] = [
+  { kind: "plan", habit: goalPlan.id, day: goalPlan.start, payload: goalPlan },
+  { kind: "status", habit: goalPlan.id, day: "2026-12-31", payload: { status: "Done", note: "" } },
+  { kind: "goal-map", habit: goalPlan.id, day: "2027-01-01", payload: { area: "Health", type: "link", linked: true } },
+  { kind: "goal-map", habit: "vision", day: "2027-01-01", payload: { area: "Health", type: "vision", vision: "Walk regularly" } },
+  { kind: "status", habit: goalPlan.id, day: "2027-01-01", payload: { status: "Done", note: "" } },
+].map((event, i) => ({ ...event, seq: i + 1, created: "2027-01-01T09:00:00Z" } as Entry));
+const mapped = readGoalMap(goalEvents).get("Health");
+assert.equal(mapped?.vision, "Walk regularly");
+assert.ok(mapped?.actions.has(goalPlan.id));
+assert.equal(parseGoalMapChange({ area: "unknown", type: "vision", vision: "Example" }), null);
+const mapJournal = indexJournal(goalEvents);
+assert.equal(mapJournal.current.length, 1);
+const mapRows = ["2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03"]
+  .flatMap((date) => mapJournal.rows(date));
+assert.deepEqual(countGoalCheckIns(mapRows, mapped!.actions, "2027-01-02").get(goalPlan.id), { done: 1, scheduled: 2 });
+const unlinked = readGoalMap([...goalEvents, {
+  seq: 6, day: "2027-01-02", created: "2027-01-02T09:00:00Z", kind: "goal-map",
+  habit: goalPlan.id, payload: { area: "Health", type: "link", linked: false },
+}]);
+assert.equal(unlinked.get("Health")?.actions.size, 0);
+console.log("Goal Map links and calendar-year check-in tracking checks passed.");
 import { completionRate, habitComparisons } from "../lib/progress-comparison";
 
 const day = "2026-11-25";

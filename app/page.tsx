@@ -78,6 +78,8 @@ import {
   type ProductivityArea,
 } from "@/lib/productivity";
 import { ProgressDashboard } from "@/components/daily-progress";
+import { GoalMap } from "@/components/goal-map";
+import { countGoalCheckIns, goalMapEnd, goalMapStart, goalMapYear, readGoalMap, type GoalArea, type GoalMapChange } from "@/lib/goal-map";
 import { AndroidUpdate } from "@/components/android-update";
 import { classification, topics } from "@/lib/categories";
 import { slotTimes, messageTime } from "@/lib/interval";
@@ -104,6 +106,7 @@ import { isMinuteUnit, isWalkingHabit } from "@/components/walking-performance";
 
 const tabs: { name: string; icon: LucideIcon }[] = [
   { name: "Planner", icon: CalendarDays },
+  { name: "Goal Map", icon: Sprout },
   { name: "Analytics", icon: ChartNoAxesColumnIncreasing },
 ];
 const plannerViews = ["Scheduled", "All habits", "Tasks", "Inbox"] as const;
@@ -690,6 +693,7 @@ export default function App() {
     [now, setNow] = useState(() => new Date()),
     [view, setView] = useState<PlannerView>("Scheduled"),
     [draft, setDraft] = useState<Habit | null>(null),
+    [draftGoal, setDraftGoal] = useState<GoalArea | null>(null),
     [taskActions, setTaskActions] = useState<{ id: string; day: string } | null>(null),
     [laterDate, setLaterDate] = useState<string | null>(null),
     [laterFailed, setLaterFailed] = useState(false),
@@ -852,6 +856,13 @@ export default function App() {
     },
     [journal],
   );
+  const goalMap = useMemo(() => readGoalMap(events), [events]);
+  const goalCounts = useMemo(() => {
+    if (tab !== "Goal Map" || today < goalMapStart) return new Map();
+    const ids = new Set([...goalMap.values()].flatMap(({ actions }) => [...actions]));
+    if (!ids.size) return new Map();
+    return countGoalCheckIns(readRows(goalMapStart, today < goalMapEnd ? today : goalMapEnd), ids, today);
+  }, [tab, today, goalMap, readRows]);
   const periodRows = useMemo(
     () =>
       tab === "Analytics"
@@ -897,13 +908,15 @@ export default function App() {
     setDashboardPeriod(v);
     setLimit(50);
   };
-  const newDraft = (h?: Partial<Habit>) => {
+  const newDraft = (h?: Partial<Habit>, goal: GoalArea | null = null) => {
     setEditing(false);
+    setDraftGoal(goal);
     setReviewingQuickAdd(false);
     setDraft({ ...blank(day), ...h });
   };
   const edit = (h: Habit) => {
     setEditing(true);
+    setDraftGoal(null);
     setReviewingQuickAdd(false);
     setDraft({ ...h });
   };
@@ -914,6 +927,15 @@ export default function App() {
       kind: "plan",
       day: today,
       payload: { ...h, ...classification(h) },
+    };
+  }
+  function goalMapChange(change: GoalMapChange, planId?: string): Change {
+    return {
+      uid: crypto.randomUUID(),
+      habit: planId ?? crypto.randomUUID(),
+      kind: "goal-map",
+      day: today,
+      payload: change,
     };
   }
   function canPostpone(row: Row) {
@@ -1082,9 +1104,12 @@ export default function App() {
   async function submitDraft(e: FormEvent) {
     e.preventDefault();
     if (draft && (!validHabitDetails(draft) || (!draftAllowsInbox && isInboxTask(draft)))) return;
-    if (draft && (await save([planChange(draft)]))) {
+    if (!draft) return;
+    const changes = [planChange(draft)];
+    if (draftGoal) changes.push(goalMapChange({ area: draftGoal, type: "link", linked: true }, draft.id));
+    if (await save(changes)) {
       const task = isTask(draft);
-      setToast(isInboxTask(draft) ? "Saved to Inbox" : editing ? (task ? "Task updated" : "Habit updated") : "Added to your planner");
+      setToast(draftGoal ? `Added to your ${draftGoal} goal` : isInboxTask(draft) ? "Saved to Inbox" : editing ? (task ? "Task updated" : "Habit updated") : "Added to your planner");
       if (reviewingQuickAdd) setQuickText("");
       if (isInboxTask(draft)) {
         setView("Inbox");
@@ -1096,6 +1121,7 @@ export default function App() {
       }
       if (turns.at(-1)?.reply.edit?.id === draft.id) finishReview();
       setDraft(null);
+      setDraftGoal(null);
     }
   }
   async function captureTask(e: FormEvent) {
@@ -1486,7 +1512,7 @@ export default function App() {
           className={"page-head" + (tab === "Planner" ? " planner-head" : "")}
         >
           <div>
-            <div className="eyebrow">
+            {tab !== "Goal Map" && <div className="eyebrow">
               <span className="date-line" />
               <span className="desktop-label">
                 {displayDay(today, {
@@ -1502,16 +1528,16 @@ export default function App() {
                   month: "short",
                 })}
               </span>
-            </div>
+            </div>}
             <h1>
               {tab === "Planner"
                 ? "My planner"
                 : tab === "Analytics"
                   ? "Productivity & wellbeing"
-                  : tab}
+                  : tab === "Goal Map" ? `${goalMapYear} Goal Map` : tab}
             </h1>
           </div>
-          <button
+          {tab !== "Goal Map" && <button
             className="primary"
             onClick={() => (tab === "Analytics" ? exportExcel() : newDraft(
               view === "Inbox" ? { repeat: "Once", start: "" } :
@@ -1521,7 +1547,7 @@ export default function App() {
           >
             {tab === "Analytics" ? <Download size={17} /> : <Plus size={18} />}{" "}
             {tab === "Analytics" ? "Export Excel" : "Add habit or task"}
-          </button>
+          </button>}
         </div>
         {error && (
           <div className="error" role="alert">
@@ -1913,6 +1939,14 @@ export default function App() {
           </>
         )}
         {tab === "Knowledge Book" && <KnowledgeBook habits={journal.current} />}
+        {tab === "Goal Map" && (
+          <GoalMap goals={goalMap} counts={goalCounts} plans={journal.current} today={today} busy={busy}
+            onSave={(change, planId) => save([goalMapChange(change, planId)])}
+            onCreate={(area, task) => newDraft({
+              repeat: task ? "Once" : "Daily",
+              start: today >= goalMapStart ? today : goalMapStart,
+            }, area)} />
+        )}
         {tab === "Analytics" && (
           <>
             <div
@@ -2269,10 +2303,11 @@ export default function App() {
       )}
       {draft && (
         <Modal
-          title={reviewingQuickAdd ? "Review task" : editing ? (isTask(draft) ? "Edit task" : "Edit habit") : "Add to planner"}
+          title={draftGoal ? `Add action for ${draftGoal}` : reviewingQuickAdd ? "Review task" : editing ? (isTask(draft) ? "Edit task" : "Edit habit") : "Add to planner"}
           close={() => setDraft(null)}
         >
           <form className="plan-form" onSubmit={submitDraft}>
+            {draftGoal && error && <p role="alert">{error}</p>}
             <Fields
               h={draft}
               change={setDraft}

@@ -1,5 +1,6 @@
 import { slotTimes, parseInterval, minutes, type InDay } from "./interval";
 import { suggestCategory } from "./categories";
+import type { GoalMapChange } from "./goal-map";
 export { categories } from "./categories";
 export const frequencies = ["Daily", "Weekdays", "Weekly", "Custom days", "Every N days", "Once"] as const;
 export const weekdayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -46,9 +47,9 @@ export type Entry = {
   seq: number;
   uid?: string;
   habit: string;
-  kind: "plan" | "status";
+  kind: "plan" | "status" | "goal-map";
   day: string;
-  payload: Habit | CheckIn;
+  payload: Habit | CheckIn | GoalMapChange;
   created: string;
 };
 export type Row = Habit & {
@@ -175,7 +176,7 @@ export function indexJournal(entries: Entry[]) {
     if (e.kind === "plan") {
       if (!plans.has(e.habit)) plans.set(e.habit, []);
       plans.get(e.habit)!.push(e);
-    } else {
+    } else if (e.kind === "status") {
       const key = e.habit + e.day,
         mark = e.payload as CheckIn;
       if (!byDay.has(key)) byDay.set(key, new Map());
