@@ -1,0 +1,217 @@
+"use client";
+import { useEffect, useMemo, useRef } from "react";
+import { Check, SkipForward } from "lucide-react";
+import { displayDay, displayTime, indiaTime, isOverdue, isTask, type Row } from "@/lib/habits";
+import { minutes } from "@/lib/interval";
+
+// A business-calendar style schedule: hours down the side, one column per day,
+// and every habit or task check-in as a block at its time. Habits have no
+// length, so each block covers half an hour; blocks that overlap sit side by side.
+const SLOT = 30;
+const hourLabel = (hour: number) =>
+  hour % 24 === 0 ? "12 AM" : `${hour % 12 || 12} ${hour % 24 < 12 ? "AM" : "PM"}`;
+const rowKey = (row: Row) => `${row.id}|${row.day}|${row.slot}`;
+
+type Placed = { row: Row; start: number; column: number; columns: number };
+
+function place(rows: Row[]): Placed[] {
+  const timed = rows
+    .map((row) => ({ row, start: minutes(row.time) }))
+    .sort((a, b) => a.start - b.start || a.row.title.localeCompare(b.row.title));
+  const placed: Placed[] = [];
+  let cluster: Placed[] = [];
+  let clusterEnd = -1;
+  const close = () => {
+    const columns = Math.max(1, ...cluster.map((item) => item.column + 1));
+    for (const item of cluster) item.columns = columns;
+    cluster = [];
+  };
+  for (const { row, start } of timed) {
+    if (start >= clusterEnd) close();
+    const busy = new Set(cluster.filter((item) => item.start + SLOT > start).map((item) => item.column));
+    let column = 0;
+    while (busy.has(column)) column++;
+    const item = { row, start, column, columns: 1 };
+    cluster.push(item);
+    placed.push(item);
+    clusterEnd = Math.max(clusterEnd, start + SLOT);
+  }
+  close();
+  return placed;
+}
+
+function status(row: Row, now: Date, today: string) {
+  if (row.status === "Done") return "done";
+  if (row.status === "Skipped") return "skipped";
+  if (row.day < today) return "missed";
+  return isOverdue(row, now) ? "overdue" : "upcoming";
+}
+
+const statusLabel: Record<string, string> = {
+  done: "Done",
+  skipped: "Skipped",
+  missed: "Not recorded",
+  overdue: "Due now",
+  upcoming: "Upcoming",
+};
+
+export function CalendarView({
+  days,
+  rowsFor,
+  today,
+  now,
+  onOpen,
+  onPickDay,
+}: {
+  days: string[];
+  rowsFor: (day: string) => Row[];
+  today: string;
+  now: Date;
+  onOpen: (row: Row) => void;
+  onPickDay?: (day: string) => void;
+}) {
+  const columns = useMemo(
+    () => days.map((day) => {
+      const all = rowsFor(day);
+      const timed = all.filter((row) => row.time && !row.outsideDay);
+      return { day, timed: place(timed), untimed: all.filter((row) => !row.time || row.outsideDay) };
+    }),
+    [days, rowsFor],
+  );
+  // Show 6 AM to 11 PM, widened to fit anything earlier or later.
+  const times = columns.flatMap((column) => column.timed.map((item) => item.start));
+  const first = Math.min(6, ...times.map((t) => Math.floor(t / 60)));
+  const last = Math.max(23, ...times.map((t) => Math.ceil((t + SLOT) / 60)));
+  const hours = Array.from({ length: last - first }, (_, i) => first + i);
+  const nowMinutes = minutes(indiaTime(now));
+  const showsToday = days.includes(today);
+  const scroller = useRef<HTMLDivElement>(null);
+  const scrolledFor = useRef("");
+
+  // Open at the current hour on today, or at the first check-in on other days.
+  useEffect(() => {
+    const key = days.join(",");
+    if (!scroller.current || scrolledFor.current === key) return;
+    scrolledFor.current = key;
+    const target = showsToday ? nowMinutes - 60 : (Math.min(...times, 8 * 60) - 30);
+    const hourHeight = scroller.current.querySelector<HTMLElement>(".cal-hour")?.offsetHeight ?? 56;
+    scroller.current.scrollTop = Math.max(0, ((target - first * 60) / 60) * hourHeight);
+  }, [days, showsToday, nowMinutes, times, first]);
+
+  const anyUntimed = columns.some((column) => column.untimed.length > 0);
+  const week = days.length > 1;
+
+  return (
+    <section className={"calendar" + (week ? " calendar-week" : "")} aria-label="Calendar">
+      <div className="cal-head" style={{ ["--days" as string]: days.length }}>
+        <span className="cal-gutter" aria-hidden="true">IST</span>
+        {days.map((day) => {
+          const label = (
+            <>
+              <small>{displayDay(day, { weekday: "short" })}</small>
+              <strong>{Number(day.slice(-2))}</strong>
+            </>
+          );
+          return week && onPickDay ? (
+            <button
+              key={day}
+              className="cal-day-name"
+              aria-current={day === today ? "date" : undefined}
+              aria-label={"Open " + displayDay(day, { weekday: "long", day: "numeric", month: "long" })}
+              onClick={() => onPickDay(day)}
+            >
+              {label}
+            </button>
+          ) : (
+            <div key={day} className="cal-day-name" aria-current={day === today ? "date" : undefined}>
+              {label}
+            </div>
+          );
+        })}
+      </div>
+      {anyUntimed && (
+        <div className="cal-allday" style={{ ["--days" as string]: days.length }}>
+          <span className="cal-gutter">Any time</span>
+          {columns.map(({ day, untimed }) => (
+            <div key={day} className="cal-allday-cell">
+              {untimed.map((row) => {
+                const state = status(row, now, today);
+                return (
+                  <button
+                    key={rowKey(row)}
+                    className="cal-chip"
+                    data-category={row.category}
+                    data-state={state}
+                    onClick={() => onOpen(row)}
+                    aria-label={`${row.title}, any time, ${statusLabel[state]}`}
+                  >
+                    {state === "done" && <Check size={12} aria-hidden="true" />}
+                    {row.title}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="cal-scroll" ref={scroller}>
+        <div className="cal-grid" style={{ ["--days" as string]: days.length, ["--hours" as string]: hours.length }}>
+          <div className="cal-gutter cal-times" aria-hidden="true">
+            {hours.map((hour) => (
+              <span className="cal-hour" key={hour}>
+                {hourLabel(hour)}
+              </span>
+            ))}
+          </div>
+          {columns.map(({ day, timed }) => (
+            <div key={day} className="cal-col" data-today={day === today || undefined}>
+              {hours.map((hour) => <span className="cal-hour" key={hour} aria-hidden="true" />)}
+              {day === today && nowMinutes >= first * 60 && nowMinutes <= last * 60 && (
+                <span
+                  className="cal-now"
+                  style={{ top: `calc(${(nowMinutes - first * 60) / 60} * var(--hour))` }}
+                  aria-label={"Now, " + displayTime(indiaTime(now))}
+                />
+              )}
+              {timed.map(({ row, start, column, columns: count }) => {
+                const state = status(row, now, today);
+                return (
+                  <button
+                    key={rowKey(row)}
+                    className="cal-event"
+                    data-category={row.category}
+                    data-state={state}
+                    style={{
+                      top: `calc(${(start - first * 60) / 60} * var(--hour))`,
+                      height: `calc(${SLOT / 60} * var(--hour) - 2px)`,
+                      left: `calc(${(column * 100) / count}% + 2px)`,
+                      width: `calc(${100 / count}% - 4px)`,
+                    }}
+                    onClick={() => onOpen(row)}
+                    aria-label={`${displayTime(row.time)}, ${row.title}${isTask(row) ? ", task" : ""}, ${statusLabel[state]}`}
+                  >
+                    <span className="cal-event-title">
+                      {state === "done" && <Check size={12} aria-hidden="true" />}
+                      {state === "skipped" && <SkipForward size={12} aria-hidden="true" />}
+                      {row.title}
+                    </span>
+                    {!week && (
+                      <small>{displayTime(row.time)}{isTask(row) ? " · Task" : ""}</small>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      </div>
+      <p className="cal-legend" aria-hidden="true">
+        <span data-state="upcoming">Upcoming</span>
+        <span data-state="overdue">Due now</span>
+        <span data-state="done">Done</span>
+        <span data-state="skipped">Skipped</span>
+        <span data-state="missed">Not recorded</span>
+      </p>
+    </section>
+  );
+}
