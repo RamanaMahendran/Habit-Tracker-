@@ -65,7 +65,6 @@ import {
   reminderDay,
   type Row,
   type Habit,
-  type Entry,
 } from "@/lib/habits";
 import { answerPlan, type Reply } from "@/lib/planning-assistant";
 import { quickAddTask } from "@/lib/quick-add";
@@ -137,6 +136,23 @@ function TimelineBadge({ row }: { row: Row }) {
     </span>
   );
 }
+type InstallPromptEvent = Event & { prompt: () => Promise<unknown> };
+type SpeechRecognitionLike = {
+  lang: string;
+  onstart: (() => void) | null;
+  onend: (() => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+  onresult:
+    | ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void)
+    | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+};
+type SpeechWindow = Window & {
+  SpeechRecognition?: new () => SpeechRecognitionLike;
+  webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+};
 function MicButton({
   onText,
   notice,
@@ -145,14 +161,14 @@ function MicButton({
   notice: (s: string) => void;
 }) {
   const [listening, setListening] = useState(false);
-  const active = useRef<any>(null);
+  const active = useRef<SpeechRecognitionLike | null>(null);
   useEffect(() => () => active.current?.abort(), []);
   function start() {
     if (listening) {
       active.current?.stop();
       return;
     }
-    const w = window as any;
+    const w = window as SpeechWindow;
     const Recognition = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!Recognition) {
       notice("Use your keyboard’s microphone to dictate into this field.");
@@ -163,13 +179,13 @@ function MicButton({
     rec.lang = "en-IN";
     rec.onstart = () => setListening(true);
     rec.onend = () => setListening(false);
-    rec.onerror = (e: any) =>
+    rec.onerror = (e) =>
       notice(
         e.error === "not-allowed"
           ? "Microphone access is off. Enable it in browser settings or use keyboard dictation."
           : "Voice input stopped. Try again or type your request.",
       );
-    rec.onresult = (e: any) => onText(e.results[0][0].transcript);
+    rec.onresult = (e) => onText(e.results[0][0].transcript);
     try {
       rec.start();
     } catch {
@@ -506,7 +522,9 @@ function Fields({
                         rolling: true,
                       });
                     else {
-                      const { inDay, rolling, ...single } = h;
+                      const single = { ...h };
+                      delete single.inDay;
+                      delete single.rolling;
                       change(single);
                     }
                   }}
@@ -674,6 +692,8 @@ export default function App() {
   const [access, setAccess] = useState(false);
   useEffect(() => {
     if (new URLSearchParams(location.search).get("previous") === "1")
+      // Reads browser-only state after hydration, so the server render stays identical.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setAccess(true);
     window.addEventListener("storage", onJournalSwitch);
     return () => window.removeEventListener("storage", onJournalSwitch);
@@ -742,7 +762,7 @@ export default function App() {
     if (!android || state === "Connecting" ||
       (state !== "Cloud synced" && !journal.current.length)) return null;
     const times = new Set<number>();
-    const currentTime = Date.now();
+    const currentTime = now.getTime();
     for (let offset = 0; offset < 30; offset++) {
       for (const row of journal.checkIns(moveDay(today, offset))) {
         const alertTime = advanceReminderAt(row);
@@ -750,7 +770,7 @@ export default function App() {
       }
     }
     return [...times].sort((a, b) => a - b);
-  }, [android, journal, state, today]);
+  }, [android, journal, state, today, now]);
   useAndroidReminderSync(android, deviceReminders);
   const lastToday = useRef(today);
   useEffect(() => {
@@ -1306,6 +1326,8 @@ export default function App() {
       requestAnimationFrame(() =>
         document.getElementById("check-ins")?.scrollIntoView(),
       );
+    // Reads browser-only state after hydration, so the server render stays identical.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (params.get("view") === "habits") setView("All habits");
     if (params.get("view") === "tasks") setView("Tasks");
     if ("serviceWorker" in navigator)
@@ -1329,13 +1351,15 @@ export default function App() {
     [available, setAvailable] = useState(""),
     [checking, setChecking] = useState(false),
     [updateMessage, setUpdateMessage] = useState("");
-  const [installEvent, setInstallEvent] = useState<any>(null),
+  const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null),
     [installed, setInstalled] = useState(false);
   useEffect(() => {
+    // Reads browser-only state after hydration, so the server render stays identical.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setInstalled(window.matchMedia("(display-mode: standalone)").matches);
     const capture = (e: Event) => {
       e.preventDefault();
-      setInstallEvent(e);
+      setInstallEvent(e as InstallPromptEvent);
     };
     const finish = () => {
       setInstallEvent(null);

@@ -276,7 +276,7 @@ export function draftPlan(input: string, day = indiaDay()): Habit[] {
     let start = lower.includes("tomorrow") ? moveDay(day, 1) : day;
     if (weekday >= 0)
       start = moveDay(day, (weekday - dateObj(day).getUTCDay() + 7) % 7);
-    let repeat = /weekday|monday to friday/i.test(part)
+    const repeat = /weekday|monday to friday/i.test(part)
       ? "Weekdays"
       : /weekly|every (?:mon|tues|wednes|thurs|fri|satur|sun)day/i.test(part)
         ? "Weekly"
