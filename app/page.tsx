@@ -78,6 +78,7 @@ import {
 } from "@/lib/productivity";
 import { ProgressDashboard } from "@/components/daily-progress";
 import { GoalMap } from "@/components/goal-map";
+import { CalendarView } from "@/components/calendar-view";
 import { countGoalCheckIns, goalMapEnd, goalMapStart, goalMapYear, readGoalMap, type GoalArea, type GoalMapChange } from "@/lib/goal-map";
 import { AndroidUpdate } from "@/components/android-update";
 import { classification, topics } from "@/lib/categories";
@@ -109,7 +110,7 @@ const tabs: { name: string; icon: LucideIcon }[] = [
   { name: "Goal Map", icon: Sprout },
   { name: "Analytics", icon: ChartNoAxesColumnIncreasing },
 ];
-const plannerViews = ["Scheduled", "All habits", "Tasks", "Inbox"] as const;
+const plannerViews = ["Calendar", "Scheduled", "All habits", "Tasks", "Inbox"] as const;
 type PlannerView = (typeof plannerViews)[number];
 const icons: Record<string, typeof Leaf> = {
   Health: HeartPulse,
@@ -712,7 +713,9 @@ export default function App() {
   const [tab, setTab] = useState("Planner"),
     [day, setDay] = useState(indiaDay),
     [now, setNow] = useState(() => new Date()),
-    [view, setView] = useState<PlannerView>("Scheduled"),
+    [view, setView] = useState<PlannerView>("Calendar"),
+    [calendarMode, setCalendarMode] = useState<"Day" | "Week">("Day"),
+    [calendarOpen, setCalendarOpen] = useState<string | null>(null),
     [draft, setDraft] = useState<Habit | null>(null),
     [draftGoal, setDraftGoal] = useState<GoalArea | null>(null),
     [taskActions, setTaskActions] = useState<{ id: string; day: string } | null>(null),
@@ -792,6 +795,14 @@ export default function App() {
     ? todayTimeline(todayRows, now)
     : null;
   const upNext = timeline?.next;
+  // The calendar keeps only the tapped block's key, so its details stay current.
+  const calendarRow = calendarOpen
+    ? (() => {
+        const [, openDay] = calendarOpen.split("|");
+        return [...journal.checkIns(openDay), ...journal.checkIns(moveDay(openDay, 1))]
+          .find((row) => `${row.id}|${row.day}|${row.slot}` === calendarOpen);
+      })()
+    : undefined;
   const sounded = useRef(new Set<string>());
   const notified = useRef(new Set<string>());
   const [dismissed, setDismissed] = useState<string[]>([]);
@@ -1140,8 +1151,8 @@ export default function App() {
         setView("Inbox");
       } else if (task && reviewingQuickAdd) {
         setDay(draft.start);
-        setView("Scheduled");
-      } else if (!editing && tab === "Planner" && view !== "Scheduled") {
+        setView(view === "Calendar" ? "Calendar" : "Scheduled");
+      } else if (!editing && tab === "Planner" && view !== "Scheduled" && view !== "Calendar") {
         setView(task ? "Tasks" : "All habits");
       }
       if (turns.at(-1)?.reply.edit?.id === draft.id) finishReview();
@@ -1676,7 +1687,7 @@ export default function App() {
                       <span className="phone-label">Planner</span>
                     </h2>
                   </div>
-                  {view === "Scheduled" && weekControls}
+                  {(view === "Scheduled" || view === "Calendar") && weekControls}
                 </div>
                 <div
                   className="phone-list-switch"
@@ -1693,10 +1704,13 @@ export default function App() {
                     </button>
                   ))}
                 </div>
-                {view === "Scheduled" && week}
+                {(view === "Scheduled" || (view === "Calendar" && calendarMode === "Day")) && week}
                 <div className="row listhead">
                   <h3>
-                    {view !== "Scheduled"
+                    {view === "Calendar" && calendarMode === "Week"
+                      ? displayDay(monday, { day: "numeric", month: "short" }) + " – " +
+                        displayDay(moveDay(monday, 6), { day: "numeric", month: "short" })
+                      : view !== "Scheduled" && view !== "Calendar"
                       ? view
                       : day === today
                         ? "Today’s schedule"
@@ -1714,7 +1728,31 @@ export default function App() {
                     {plannerViews.map((mode) => <option key={mode}>{mode}</option>)}
                   </select>
                 </div>
-                {view === "Scheduled" ? (
+                {view === "Calendar" ? (
+                  <>
+                    <div className="cal-modes" role="group" aria-label="Calendar range">
+                      {(["Day", "Week"] as const).map((mode) => (
+                        <button key={mode} aria-pressed={calendarMode === mode} onClick={() => setCalendarMode(mode)}>
+                          {mode}
+                        </button>
+                      ))}
+                    </div>
+                    <CalendarView
+                      days={calendarMode === "Week" ? Array.from({ length: 7 }, (_, i) => moveDay(monday, i)) : [day]}
+                      rowsFor={journal.checkIns}
+                      today={today}
+                      now={now}
+                      onOpen={(row) => setCalendarOpen(`${row.id}|${row.day}|${row.slot}`)}
+                      onPickDay={(picked) => {
+                        setDay(picked);
+                        setCalendarMode("Day");
+                      }}
+                    />
+                    {state === "Cloud synced" && !journal.current.some((h) => !h.archived) && (
+                      <p className="empty">Nothing planned yet. Use <b>Add habit or task</b> to fill your calendar.</p>
+                    )}
+                  </>
+                ) : view === "Scheduled" ? (
                   rows.length ? (
                     timeline ? (
                       <div className="today-timeline">
@@ -2204,6 +2242,39 @@ export default function App() {
           <span>India Standard Time · GMT+5:30</span>
         </footer>
       </main>
+      {calendarRow && (
+        <Modal
+          title={calendarRow.title}
+          close={() => setCalendarOpen(null)}
+        >
+          <p className="cal-detail">
+            {displayDay(reminderDay(calendarRow), { weekday: "long", day: "numeric", month: "long" })}
+            {" · "}
+            {calendarRow.time && !calendarRow.outsideDay ? displayTime(calendarRow.time) : "Any time"}
+            {" · "}
+            {isTask(calendarRow) ? "Task" : calendarRow.repeat}
+          </p>
+          {renderScheduledRow(calendarRow)}
+          <div className="row cal-detail-actions">
+            {calendarRow.checkInStyle !== "watched-missed" && calendarRow.status !== "Skipped" && (
+              <button
+                className="secondary"
+                disabled={busy || reminderDay(calendarRow) > today}
+                onClick={() => {
+                  const row = calendarRow;
+                  setCalendarOpen(null);
+                  void mark(row, "Skipped");
+                }}
+              >
+                Skip
+              </button>
+            )}
+            <button className="secondary" onClick={() => setCalendarOpen(null)}>
+              Close
+            </button>
+          </div>
+        </Modal>
+      )}
       {access && (
         <Modal title="Journal access" close={() => setAccess(false)}>
           <JournalAccess
