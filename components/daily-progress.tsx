@@ -1,4 +1,3 @@
-import { checkInLabel } from "@/lib/check-in-labels";
 import { useMemo, useRef } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import {
@@ -22,12 +21,10 @@ import {
   type HabitGoal,
 } from "@/lib/habits";
 import { minutes } from "@/lib/interval";
-import { categories, timeBand } from "@/lib/categories";
+import { timeBand } from "@/lib/categories";
 import type { AndroidBridge } from "@/lib/android-bridge";
 import {
   isMinuteUnit,
-  isWalkingHabit,
-  DailyWalkingPerformance,
   useWalkingReport,
   walkingGoalProgress,
   WalkingPerformance,
@@ -268,97 +265,6 @@ export function timingNote(r: Row) {
         " min " +
         (delta > 0 ? "after" : "before") +
         " reminder")
-  );
-}
-
-function DailyCheckIns({
-  rows,
-  now,
-  today,
-  android,
-  showWalking = true,
-}: {
-  rows: Row[];
-  now: Date;
-  today: string;
-  android?: AndroidBridge;
-  showWalking?: boolean;
-}) {
-  const grouped = new Map<string, Row[]>();
-  for (const row of rows) {
-    const group = grouped.get(row.category);
-    if (group) group.push(row);
-    else grouped.set(row.category, [row]);
-  }
-  const categoryOrder = new Set<string>([...categories, ...grouped.keys()]);
-  // The phone returns totals for a day. Show them once even if several walks
-  // were checked off, so the same distance and calories aren't counted twice.
-  const walkingByDay = new Map<string, Row>();
-  for (const row of rows) {
-    if (
-      row.status === "Done" &&
-      isWalkingHabit(row.title) &&
-      !walkingByDay.has(row.day)
-    ) {
-      walkingByDay.set(row.day, row);
-    }
-  }
-  return (
-    <div className="day-categories">
-      {[...categoryOrder].map((category) => {
-        const checkIns = grouped.get(category);
-        if (!checkIns) return null;
-        const completed = checkIns.filter((row) => row.status === "Done").length;
-        return (
-          <section className="day-category" data-category={category} key={category}>
-            <div className="day-category-heading">
-              <h3>{category}</h3>
-              <span>
-                {completed} / {checkIns.length} completed
-              </span>
-            </div>
-            <ol className="day-timeline">
-              {checkIns.map((row) => {
-                const status = progressStatus(row, now, today);
-                return (
-                  <li key={`${row.id}|${row.day}|${row.slot}`}>
-                    <time>{displayTime(row.time)}</time>
-                    <div>
-                      <strong>{row.title}</strong>
-                      {row.reviewPreviousDay && (
-                        <small>
-                          Check-in{" "}
-                          {displayDay(reminderDay(row), {
-                            month: "short",
-                            day: "numeric",
-                          })}
-                        </small>
-                      )}
-                      {row.status === "Done" && row.actualTime && (
-                        <small>{timingNote(row)}</small>
-                      )}
-                      {row.measurement && (
-                        <small>{row.measurement.value.toLocaleString()} {row.measurement.unit} logged</small>
-                      )}
-                    </div>
-                    <span className={"pill " + status.toLowerCase()}>
-                      {checkInLabel(row, status)}
-                    </span>
-                    {showWalking && walkingByDay.get(row.day) === row && (
-                      <DailyWalkingPerformance
-                        key={row.day}
-                        android={android}
-                        date={row.day}
-                      />
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
-          </section>
-        );
-      })}
-    </div>
   );
 }
 
@@ -605,10 +511,7 @@ export function ProgressDashboard({
               </div>
             </div>
           )}
-          {period === "Day" && <>
-            <DailyBreakdown rows={scheduled} now={now} today={today} />
-            <DailyCheckIns rows={scheduled} now={now} today={today} android={android} showWalking={!walkingSelected} />
-          </>}
+          {period === "Day" && <DailyBreakdown rows={scheduled} now={now} today={today} />}
         </>
       ) : !showCalendar ? (
         <p className="empty">

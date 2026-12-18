@@ -1,0 +1,47 @@
+name: Daily backup
+on:
+  schedule:
+    # 02:13 IST every day
+    - cron: "43 20 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: daily-backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - name: Export and lock the journal database
+        run: |
+          set -euo pipefail
+          day=$(TZ=Asia/Kolkata date +%F)
+          echo "DAY=$day" >> "$GITHUB_ENV"
+          mkdir -p out
+          node node_modules/wrangler/bin/wrangler.js d1 export habit-grove --remote --output "$RUNNER_TEMP/journal.sql"
+          # The repository is public, so the export is encrypted before it is
+          # stored anywhere. Only the private key kept in Google Drive opens it.
+          gzip -9 -c "$RUNNER_TEMP/journal.sql" |
+            openssl cms -encrypt -binary -aes256 -outform DER backup/public-key.pem \
+            > "out/habit-grove-data-$day.sql.gz.enc"
+          rm "$RUNNER_TEMP/journal.sql"
+      - name: Pack the code
+        run: git archive --format=zip -o "out/habit-grove-code-$DAY.zip" HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: habit-grove-backup
+          path: out/
+          retention-days: 7
+          if-no-files-found: error
