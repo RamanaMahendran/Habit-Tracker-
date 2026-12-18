@@ -25,6 +25,18 @@ const worker = {
     }
     return runWithConnectorBinding(binding, () => handler.fetch(request, env, ctx));
   },
+  // Cloudflare runs this every five minutes (see scripts/deploy-cloudflare.mjs),
+  // so reminders no longer wait on GitHub's schedule. Hosts without a cron
+  // trigger never call it.
+  async scheduled(_controller: ScheduledController, env: Cloudflare.Env, ctx: ExecutionContext) {
+    if (!env.REMINDER_SCHEDULER_TOKEN) return;
+    const request = new Request("https://scheduler.internal/api/reminders/deliver", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + env.REMINDER_SCHEDULER_TOKEN },
+    });
+    const response = await handler.fetch(request, env, ctx as ExecutionContext<{ CONNECTORS?: ConnectorBinding }>);
+    if (!response.ok) console.warn("Scheduled reminder check returned", response.status);
+  },
 };
 
 export default worker;

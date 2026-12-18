@@ -34,6 +34,11 @@ In **Check-ins → Reminder sound**, enable Android alerts and allow **Alarms & 
 
 ## Development and releases
 
+### Hosting on Cloudflare
+
+Every merge to main deploys to Cloudflare Workers through `.github/workflows/deploy.yml`, once the repository has two Actions secrets: `CLOUDFLARE_API_TOKEN` (an API token with **Workers Scripts: Edit** and **D1: Edit**) and `CLOUDFLARE_ACCOUNT_ID`. The first run creates the `habit-grove` D1 database, applies the migrations in `drizzle/`, creates the reminder signing key and schedule token, and turns on a five-minute reminder check. The address appears in the workflow summary. Later runs apply new migrations and deploy. To move a journal from the ChatGPT-hosted site, use **Journal access → Encrypted backup** there and restore the file on the new site. Build the Android app for the new address with `GROVE_SITE_HOST=<host> bash android/build-apk.sh …`.
+
+
 Install the dependencies with Node 22 and the checked-in lockfile. Use the scripts in package.json to generate migrations and build the app. Run `npm run lint`, `npm run typecheck` and `npm test` before pushing. The CI workflow runs these checks and a build on every push to main and on every pull request. Hosting configuration lives in .openai/hosting.json. Journal requests use a random 256-bit device-held key. Only its digest identifies records in the database. Legacy import also requires the original platform identity. Apply the committed migrations to the local D1 binding for development.
 
 Keep future changes in this repository. Update public/version.json for releases, verify the app, and publish the corresponding source to the existing Habit Grove site. The hosting deployment is a separate step. Never commit database exports or credentials.

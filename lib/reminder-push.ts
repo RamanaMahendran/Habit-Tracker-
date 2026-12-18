@@ -51,7 +51,9 @@ export async function sendPush(endpoint: string) {
   if (!supportedEndpoint(endpoint)) throw Error("Unsupported push service.");
   const signing = await importJWK(JSON.parse(env.REMINDER_VAPID_JWK!), "ES256");
   const token = await new SignJWT({
-    sub: "https://habit-grove-planner.ramanan-portfolio93.chatgpt.site/",
+    // The push service's contact address for the sender. It doesn't need to be
+    // the site, so it stays the same wherever Habit Grove is hosted.
+    sub: "https://github.com/RamanaMahendran/Habit-Tracker-",
   })
     .setProtectedHeader({ alg: "ES256", typ: "JWT" })
     .setAudience(new URL(endpoint).origin)

@@ -27,7 +27,10 @@ const reply = (x: unknown, status = 200) =>
     headers: { "Cache-Control": "private, no-store" },
   });
 // The platform identity is used only to copy records from the original release.
+// Only ChatGPT's hosting sets this header itself. Elsewhere a visitor could send
+// it, so hosts that don't vouch for it (Cloudflare) turn it off.
 function previousOwner(req: Request) {
+  if (env.PLATFORM_IDENTITY === "off") return null;
   return req.headers.get("oai-authenticated-user-id");
 }
 const uuid = (x: unknown) =>
