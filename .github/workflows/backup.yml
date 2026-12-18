@@ -30,7 +30,11 @@ jobs:
           day=$(TZ=Asia/Kolkata date +%F)
           echo "DAY=$day" >> "$GITHUB_ENV"
           mkdir -p out
-          node node_modules/wrangler/bin/wrangler.js d1 export habit-grove --remote --output "$RUNNER_TEMP/journal.sql"
+          # Wrangler prints a temporary download link for the export, and logs of
+          # a public repository are public, so its output is never shown.
+          node node_modules/wrangler/bin/wrangler.js d1 export habit-grove --remote \
+            --output "$RUNNER_TEMP/journal.sql" > /dev/null 2>&1 ||
+            { echo "::error::The database export failed. Check the Cloudflare token's D1 permission."; exit 1; }
           # The repository is public, so the export is encrypted before it is
           # stored anywhere. Only the private key kept in Google Drive opens it.
           gzip -9 -c "$RUNNER_TEMP/journal.sql" |

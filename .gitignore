@@ -43,3 +43,6 @@ yarn-error.log*
 
 # OS metadata
 .DS_Store
+
+# The backup encryption key is public on purpose; its private half lives in Google Drive.
+!/backup/public-key.pem
