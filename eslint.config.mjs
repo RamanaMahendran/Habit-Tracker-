@@ -23,6 +23,14 @@ const eslintConfig = defineConfig([
       "react-hooks/set-state-in-effect": "off",
     },
   },
+  {
+    rules: {
+      // This rule only reports where React Compiler would skip a component.
+      // The build does not enable React Compiler, so these reports do not
+      // affect the app. Remove this override if the compiler is turned on.
+      "react-hooks/preserve-manual-memoization": "off",
+    },
+  },
 ]);
 
 export default eslintConfig;

@@ -180,6 +180,8 @@ function BrowserSoundSettings() {
   const [background, setBackground] = useState(false);
   const [actions, setActions] = useState(false);
   useEffect(() => {
+    // Reads browser-only state after hydration, so the server render stays identical.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setEnabled(soundEnabled());
     setActions(localStorage.getItem(notificationActionsPreference) === "on");
     setBackground(

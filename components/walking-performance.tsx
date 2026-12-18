@@ -85,7 +85,9 @@ export function useWalkingReport(android: AndroidBridge | undefined, start: stri
     [android, start, end],
   );
   useEffect(() => {
-    setResult(undefined);
+    // A stale report is already hidden: `report` only matches the current range.
+    // Starts the Health Connect read for the selected range.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void read(false);
     return () => { sequence.current++; };
   }, [read]);
