@@ -28,6 +28,8 @@ In **Analytics**, select a habit and select **Day**, **1 month**, or another per
 
 Download **Habit Grove Health** from **App updates** on Android 14 or newer. It installs alongside Habit Grove 1.1. Use **Journal access** with the recovery code from your existing app to open the same journal. In **Analytics**, select **Walking** and tap **Connect Health Connect**. Synced walking workouts show duration, distance and active calories for the selected period. Health Connect minutes count toward walking goals, with manually logged minutes used on dates without a synced walking duration. Fitness app measurements from Health Connect stay on the phone.
 
+The **Steps · target vs achieved** panel appears in Analytics when you have a walking habit and the filter is All activity, Wellbeing or that habit. The target is 10,000 steps a day, or the habit's own steps goal if it has one. Habit Grove Health 1.3 and newer reads daily step counts from Health Connect after you tap **Allow step count**. On other devices, add a steps goal to the walking habit and log the steps when you check in. Days with no step data are left out of the target.
+
 In **Check-ins → Reminder sound**, enable Android alerts and allow **Alarms & reminders** for on-time delivery. Android uses the last synced schedule, updates it after habit changes while the app is open, and plays the bundled retro tone with vibration. The app stores up to 30 days of upcoming times on the phone. Reopen the Android app to sync changes made on another device.
 
 ## Development and releases

@@ -231,9 +231,11 @@ public final class MainActivity extends Activity {
         boolean historySupported = Build.VERSION.SDK_INT >= 35 || SdkExtensions.getExtensionVersion(34) >= 13;
         boolean askHistory = request.args.optBoolean("askHistory") && historySupported &&
             checkSelfPermission(WalkingHealth.HISTORY) != PackageManager.PERMISSION_GRANTED;
-        if (allowPrompt && ((!hasAccess && request.args.optBoolean("ask")) || askHistory)) {
+        boolean askSteps = request.args.optBoolean("askSteps") && !WalkingHealth.hasSteps(this);
+        if (allowPrompt && ((!hasAccess && request.args.optBoolean("ask")) || askHistory || askSteps)) {
             ArrayList<String> required = new ArrayList<>();
             if (!hasAccess) required.addAll(Arrays.asList(WalkingHealth.BASIC));
+            if (!WalkingHealth.hasSteps(this)) required.add(WalkingHealth.STEPS);
             if (historySupported && checkSelfPermission(WalkingHealth.HISTORY) != PackageManager.PERMISSION_GRANTED)
                 required.add(WalkingHealth.HISTORY);
             ask(request, required.toArray(new String[0]), HEALTH_PERMISSION);

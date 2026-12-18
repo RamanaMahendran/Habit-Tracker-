@@ -13,7 +13,7 @@ public final class HealthPrivacyActivity extends Activity {
         policy.setTextSize(16);
         policy.setText("Habit Grove and Health Connect\n\n"
             + "When you connect Health Connect, Habit Grove reads walking workouts, "
-            + "distance and active calories to display your selected period in Analytics. "
+            + "daily step counts, distance and active calories to display your selected period in Analytics. "
             + "Health Connect history access extends the available dates. "
             + "These measurements stay on your device and are never uploaded to your journal. "
             + "You can revoke access in Health Connect under App permissions.");

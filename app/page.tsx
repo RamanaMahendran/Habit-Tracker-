@@ -102,6 +102,7 @@ import { useJournal } from "@/lib/use-journal";
 import type { Change } from "@/lib/journal-storage";
 import { useAndroidBridge, useAndroidReminderSync } from "@/lib/android-bridge";
 import { isMinuteUnit, isWalkingHabit } from "@/components/walking-performance";
+import { DAILY_STEP_TARGET, isStepUnit } from "@/lib/steps";
 
 const tabs: { name: string; icon: LucideIcon }[] = [
   { name: "Planner", icon: CalendarDays },
@@ -908,6 +909,10 @@ export default function App() {
     };
   }, [tab, dashboardPeriod, bounds.start, bounds.end, today, dashboardRows, readRows, matchesDashboardFilter]);
   const selectedHabit = journal.current.find((habit) => habit.id === activityHabit);
+  // The steps target follows the selected walking habit, or the first active one.
+  const stepHabit = selectedHabit && isWalkingHabit(selectedHabit.title)
+    ? selectedHabit
+    : journal.current.find((habit) => !habit.archived && !isTask(habit) && isWalkingHabit(habit.title));
   const history = useMemo(() => {
     if (period === "dashboard") return dashboardRows;
     if (tab !== "Analytics") return [];
@@ -1988,6 +1993,7 @@ export default function App() {
                 const completed = tasks.filter(
                   (row) => row.status === "Done",
                 ).length;
+                const percent = tasks.length ? Math.round((completed * 100) / tasks.length) : 0;
                 return (
                   <button
                     key={name}
@@ -1999,6 +2005,13 @@ export default function App() {
                       setLimit(50);
                     }}
                   >
+                    <span
+                      className="area-ring"
+                      style={{ ["--pct" as string]: percent }}
+                      aria-hidden="true"
+                    >
+                      {tasks.length ? percent + "%" : "—"}
+                    </span>
                     <span>{name === "All" ? "All activity" : name}</span>
                     <strong>
                       {completed} / {tasks.length}
@@ -2050,6 +2063,12 @@ export default function App() {
               android={android}
               walkingSelected={!!selectedHabit && isWalkingHabit(selectedHabit.title)}
               goal={selectedHabit?.goal}
+              showSteps={!!stepHabit && (selectedHabit
+                ? isWalkingHabit(selectedHabit.title)
+                : area === "All" || area === "Wellbeing")}
+              stepHabit={stepHabit}
+              onSetStepGoal={stepHabit && (() =>
+                edit({ ...stepHabit, goal: { target: DAILY_STEP_TARGET, unit: "steps", period: "Day" } }))}
             />
             <div className="analyticshead">
               <label>
@@ -2097,8 +2116,8 @@ export default function App() {
                             <small>{r.measurement.value.toLocaleString()} {r.measurement.unit} logged</small>
                           )}
                           {r.status === "Done" && isWalkingHabit(r.title) &&
-                            (!r.measurement || isMinuteUnit(r.measurement.unit)) &&
-                            (!r.goal || isMinuteUnit(r.goal.unit)) && (
+                            (!r.measurement || isMinuteUnit(r.measurement.unit) || isStepUnit(r.measurement.unit)) &&
+                            (!r.goal || isMinuteUnit(r.goal.unit) || isStepUnit(r.goal.unit)) && (
                             <button
                               type="button"
                               className="linkbtn"
@@ -2115,7 +2134,8 @@ export default function App() {
                                 });
                               }}
                             >
-                              {r.measurement ? "Edit minutes" : "Log minutes"}
+                              {(r.measurement ? "Edit " : "Log ") +
+                                (r.goal && isStepUnit(r.goal.unit) ? "steps" : "minutes")}
                             </button>
                           )}
                         </td>

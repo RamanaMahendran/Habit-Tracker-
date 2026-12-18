@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { displayDay, type Row } from "@/lib/habits";
 import { hasMonthlyTrend, type ProgressPeriod } from "@/lib/progress-period";
 import type { AndroidBridge } from "@/lib/android-bridge";
+import type { StepDay } from "@/lib/steps";
 
 export const isWalkingHabit = (title: string) => /\bwalk(?:s|ing)?\b/i.test(title);
 export const isMinuteUnit = (unit: string) => /^(?:min|mins|minute|minutes)$/i.test(unit.trim());
@@ -12,12 +13,16 @@ type WalkingDay = {
   kcal: number | null;
   durationMs?: number | null;
 };
-type WalkingReport = {
+export type WalkingReport = {
   access: "connected" | "permission";
   days: WalkingDay[];
   historyLimited: boolean;
   historySupported?: boolean;
   includesDuration?: boolean;
+  // Sent by Habit Grove Health 1.3 and newer.
+  includesSteps?: boolean;
+  stepsAccess?: boolean;
+  steps?: StepDay[];
 };
 
 export function walkingGoalProgress(rows: Row[], report?: WalkingReport) {
@@ -60,7 +65,7 @@ export function useWalkingReport(android: AndroidBridge | undefined, start: stri
   const [error, setError] = useState("");
   const sequence = useRef(0);
   const read = useCallback(
-    async (ask: boolean, askHistory = false) => {
+    async (ask: boolean, askHistory = false, askSteps = false) => {
       if (!android) return;
       const request = ++sequence.current;
       setBusy(true);
@@ -71,6 +76,7 @@ export function useWalkingReport(android: AndroidBridge | undefined, start: stri
           end,
           ask,
           askHistory,
+          askSteps,
         });
         if (request === sequence.current) setResult({ start, end, report: reply });
       } catch (err) {

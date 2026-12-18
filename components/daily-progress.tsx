@@ -17,6 +17,7 @@ import {
   isTask,
   moveDay,
   reminderDay,
+  type Habit,
   type Row,
   type HabitGoal,
 } from "@/lib/habits";
@@ -33,6 +34,9 @@ import {
 } from "@/components/walking-performance";
 import { PeriodComparison } from "@/components/progress-comparison";
 import type { PeriodComparisonData } from "@/lib/progress-comparison";
+import { Ring } from "@/components/ring";
+import { StepTarget } from "@/components/step-target";
+import { isStepUnit } from "@/lib/steps";
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -67,7 +71,9 @@ function CompletionCalendar({
     >
       <div className="completion-heading">
         <h3>Daily completion</h3>
-        <span>Done / scheduled</span>
+        <span className="heat-legend" aria-hidden="true">
+          Less {[0, 1, 2, 3, 4].map((level) => <i key={level} data-level={level} />)} More
+        </span>
       </div>
       <div className="completion-grid">
         {weekdays.map((weekday) => (
@@ -85,6 +91,8 @@ function CompletionCalendar({
               : done
                 ? "partial"
                 : "pending";
+          // Five steps of one colour, from nothing done to everything done.
+          const level = !total ? undefined : done === total ? 4 : Math.min(3, Math.ceil((done * 3) / total));
           const label = displayDay(date, {
             weekday: "long",
             day: "numeric",
@@ -101,6 +109,7 @@ function CompletionCalendar({
               type="button"
               key={date}
               className={`completion-day completion-${status}`}
+              data-level={future ? undefined : level}
               style={index === 0 ? { gridColumnStart: firstColumn } : undefined}
               aria-label={`${label}. ${detail}.`}
               aria-current={date === today ? "date" : undefined}
@@ -123,6 +132,97 @@ export function progressStatus(row: Row, now: Date, today: string) {
   if (row.rolling && !row.next) return "Estimated";
   if (!row.time) return "Anytime";
   return isOverdue(row, now) ? "Overdue" : "Upcoming";
+}
+
+function ScoreHero({
+  rows,
+  now,
+  today,
+  multiDay,
+}: {
+  rows: Row[];
+  now: Date;
+  today: string;
+  multiDay: boolean;
+}) {
+  const counts = { done: 0, skipped: 0, open: 0, missed: 0 };
+  const days = new Map<string, { done: number; total: number }>();
+  for (const row of rows) {
+    const status = progressStatus(row, now, today);
+    if (status === "Done") counts.done++;
+    else if (status === "Skipped") counts.skipped++;
+    else if (status === "Unrecorded") counts.missed++;
+    else counts.open++;
+    const day = days.get(row.day) ?? { done: 0, total: 0 };
+    day.total++;
+    if (row.status === "Done") day.done++;
+    days.set(row.day, day);
+  }
+  const perfect = [...days.values()].filter((day) => day.done === day.total).length;
+  const percent = Math.round((counts.done * 100) / rows.length);
+  const tiles: [string, string, number, string?][] = [
+    ["done", "Completed", counts.done],
+    ["skipped", "Skipped", counts.skipped],
+    ["open", multiDay ? "Still open" : "Open today", counts.open],
+    ["missed", "Unrecorded", counts.missed],
+  ];
+  if (multiDay) tiles.push(["perfect", "Perfect days", perfect, ` of ${days.size}`]);
+  return (
+    <div className="score-hero">
+      <Ring
+        className="score-ring"
+        value={counts.done}
+        max={rows.length}
+        label={`${counts.done} of ${rows.length} check-ins completed, ${percent}%`}
+      >
+        <strong>{percent}%</strong>
+        <span>{counts.done} of {rows.length}</span>
+      </Ring>
+      <div className="score-copy">
+        <h3>
+          {percent >= 80 ? "Strong follow-through" : percent >= 50 ? "Steady progress" : counts.open && !multiDay ? "The day is still open" : "Room to grow"}
+        </h3>
+        <p>{counts.done} of {rows.length} scheduled check-ins completed{multiDay ? " in this period" : ""}.</p>
+        <dl className="score-tiles">
+          {tiles.map(([key, label, value, suffix]) => (
+            <div key={key} data-stat={key}>
+              <dt>{label}</dt>
+              <dd>{value}{suffix && <small>{suffix}</small>}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </div>
+  );
+}
+
+function BandBars({ rows }: { rows: Row[] }) {
+  const bands = ["Morning", "Afternoon", "Evening", "Night", "Anytime"]
+    .map((band) => {
+      const slots = rows.filter((row) => timeBand(row.time) === band);
+      const done = slots.filter((row) => row.status === "Done").length;
+      return { band, done, total: slots.length };
+    })
+    .filter((band) => band.total > 0);
+  return (
+    <section className="band-bars" aria-label="Completion by time of day">
+      <h3>When you follow through</h3>
+      {bands.map(({ band, done, total }) => {
+        const percent = Math.round((done * 100) / total);
+        return (
+          <div className="band-bar" data-band={band} key={band}>
+            <span>{band}</span>
+            <span className="band-track" aria-hidden="true">
+              <i style={{ width: percent + "%" }} />
+            </span>
+            <span>
+              <b>{percent}%</b> <small>{done}/{total}</small>
+            </span>
+          </div>
+        );
+      })}
+    </section>
+  );
 }
 
 function DailyBreakdown({ rows, now, today }: { rows: Row[]; now: Date; today: string }) {
@@ -277,6 +377,9 @@ export function ProgressDashboard({
   android,
   walkingSelected = false,
   goal,
+  showSteps = false,
+  stepHabit,
+  onSetStepGoal,
 }: {
   period: ProgressPeriod;
   onPeriod: (p: ProgressPeriod) => void;
@@ -292,14 +395,16 @@ export function ProgressDashboard({
   android?: AndroidBridge;
   walkingSelected?: boolean;
   goal?: HabitGoal;
+  showSteps?: boolean;
+  stepHabit?: Habit;
+  onSetStepGoal?: () => void;
 }) {
   const scheduled = useMemo(() => rows.filter((r) => !r.outsideDay), [rows]);
   const trend = useMemo(
     () => (period === "Day" ? [] : trendBuckets(start, end, period, scheduled)),
     [start, end, period, scheduled],
   );
-  const done = scheduled.filter((r) => r.status === "Done").length;
-  const walkingReport = useWalkingReport(walkingSelected ? android : undefined, start, end);
+  const walkingReport = useWalkingReport(walkingSelected || showSteps ? android : undefined, start, end);
   const walkingGoal = walkingSelected && goal && isMinuteUnit(goal.unit)
     ? walkingGoalProgress(scheduled, walkingReport.report)
     : undefined;
@@ -432,7 +537,7 @@ export function ProgressDashboard({
           </button>
         </div>
       )}
-      {goal && (
+      {goal && !isStepUnit(goal.unit) && (
         <div className="day-total">
           <strong>
             {goalTotal.toLocaleString(undefined, walkingGoal ? { maximumFractionDigits: 1 } : undefined)} {goal.unit}
@@ -441,80 +546,63 @@ export function ProgressDashboard({
           <span>Goal {goal.target.toLocaleString()} {goal.unit} per {goal.period.toLowerCase()}</span>
         </div>
       )}
-      {goal && matchingGoalPeriod && (
+      {goal && !isStepUnit(goal.unit) && matchingGoalPeriod && (
         <progress aria-label="Numeric goal progress" value={Math.min(goalTotal, goal.target)} max={goal.target} />
       )}
       {scheduled.length > 0 && (
-        <>
-          <div className="day-total">
-            <strong>
-              {done} of {scheduled.length} completed
-            </strong>
-            <span>{Math.round((done * 100) / scheduled.length)}%</span>
-          </div>
-          <progress
-            aria-label="Completion for selected period"
-            value={done}
-            max={scheduled.length}
-          />
-        </>
+        <ScoreHero rows={scheduled} now={now} today={today} multiDay={period !== "Day"} />
+      )}
+      {showSteps && (
+        <StepTarget
+          period={period}
+          start={start}
+          end={end}
+          today={today}
+          rows={scheduled}
+          habit={stepHabit}
+          data={walkingReport}
+          onSetGoal={onSetStepGoal}
+        />
       )}
       {comparison && <PeriodComparison data={comparison} year={period === "Year"} byHabit={compareByHabit} />}
       {scheduled.length ? (
         <>
-          {period !== "Day" && (
-            <div className="band-grid">
-              {["Morning", "Afternoon", "Evening", "Night", "Anytime"].map(
-                (b) => {
-                  const slots = scheduled.filter((r) => timeBand(r.time) === b);
-                  return slots.length ? (
-                    <div key={b} data-band={b}>
-                      <small>{b}</small>
-                      <strong>
-                        {slots.filter((r) => r.status === "Done").length} /{" "}
-                        {slots.length}
-                      </strong>
-                    </div>
-                  ) : null;
-                },
-              )}
-            </div>
-          )}
+          {period !== "Day" && <BandBars rows={scheduled} />}
           {hasMonthlyTrend(period) && (
             <div className="period-trend">
-              <h3>Monthly completion</h3>
-              <div className="trend-labels">
-                <span>Month</span>
-                <span>Done / scheduled</span>
+              <div className="completion-heading">
+                <h3>Monthly completion</h3>
+                <span>Select a month to open it</span>
               </div>
-              {trend.map((b) => (
-                <button
-                  key={b.day}
-                  className="trend-row"
-                  aria-label={
-                    b.label +
-                    ", " +
-                    b.done +
-                    " of " +
-                    b.total +
-                    " completed. View month"
-                  }
-                  onClick={() => {
-                    onDay(b.day);
-                    onPeriod("1 month");
-                  }}
-                >
-                  <span>{b.label}</span>
-                  <span className="trend-track" aria-hidden="true">
-                    <i
-                      style={{
-                        width: (b.total ? (100 * b.done) / b.total : 0) + "%",
+              <div className="trend-columns" style={{ ["--cols" as string]: trend.length }}>
+                {trend.map((b) => {
+                  const percent = b.total ? Math.round((100 * b.done) / b.total) : null;
+                  return (
+                    <button
+                      key={b.day}
+                      className="trend-col"
+                      aria-label={
+                        b.label +
+                        ", " +
+                        b.done +
+                        " of " +
+                        b.total +
+                        " completed. View month"
+                      }
+                      onClick={() => {
+                        onDay(b.day);
+                        onPeriod("1 month");
                       }}
-                    />
-                  </span>
-                  <span>{b.total ? b.done + " / " + b.total : "—"}</span>
-                </button>
-              ))}
+                    >
+                      <span className="trend-value">{percent === null ? "—" : percent + "%"}</span>
+                      <span className="trend-bar" aria-hidden="true">
+                        {percent !== null && <i style={{ height: Math.max(percent, 2) + "%" }} />}
+                      </span>
+                      <span className="trend-month">{displayDay(b.day, { month: "short" })}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
           {period === "Day" && <>
