@@ -34,6 +34,16 @@ In **Check-ins → Reminder sound**, enable Android alerts and allow **Alarms & 
 
 ## Development and releases
 
+### Daily backups
+
+`.github/workflows/backup.yml` runs every night at about 02:15 IST. It exports the `habit-grove` database, compresses it and encrypts it with `backup/public-key.pem`, and packs the code as a zip. A daily scheduled task copies both into the **Habit Grove backups** folder in Google Drive. The matching private key is in that folder too. To restore a day's data:
+
+```bash
+openssl cms -decrypt -binary -inform DER -in habit-grove-data-DATE.sql.gz.enc \
+  -inkey habit-grove-backup-private-key.pem | gunzip > journal.sql
+npx wrangler d1 execute habit-grove --remote --file journal.sql   # into an empty database
+```
+
 ### Hosting on Cloudflare
 
 Every merge to main deploys to Cloudflare Workers through `.github/workflows/deploy.yml`, once the repository has two Actions secrets: `CLOUDFLARE_API_TOKEN` (an API token with **Workers Scripts: Edit** and **D1: Edit**) and `CLOUDFLARE_ACCOUNT_ID`. The first run creates the `habit-grove` D1 database, applies the migrations in `drizzle/`, creates the reminder signing key and schedule token, and turns on a five-minute reminder check. The address appears in the workflow summary. Later runs apply new migrations and deploy. To move a journal from the ChatGPT-hosted site, use **Journal access → Encrypted backup** there and restore the file on the new site. Build the Android app for the new address with `GROVE_SITE_HOST=<host> bash android/build-apk.sh …`.
