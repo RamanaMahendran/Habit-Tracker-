@@ -10,7 +10,8 @@ import {
 import { classification, suggestCategory, timeBand } from "../lib/categories";
 import { progressStatus, timingNote } from "../components/daily-progress";
 import assert from "node:assert/strict";
-import { indexJournal, isInboxTask, isOverdue, type Entry, type Habit } from "../lib/habits";
+import { indexJournal, isInboxTask, isOverdue, type Entry, type Habit, type Row } from "../lib/habits";
+import { dailyStepTarget, monthlyStepPoints, stepPoints, stepSummary } from "../lib/steps";
 import { answerPlan } from "../lib/planning-assistant";
 import { quickAddTask } from "../lib/quick-add";
 import { todayTimeline } from "../lib/today-timeline";
@@ -468,3 +469,38 @@ assert.equal(timeline.skipped.length, 1);
 assert.equal(timeline.outsideToday.length, 1);
 assert.equal(todayTimeline(timelineRows.slice(2), at("15:00")).next, undefined);
 console.log("Today timeline grouping and check-in eligibility checks passed.");
+
+{
+  const walk = (day: string, value?: number, unit = "steps"): Row => ({
+    id: "walk", title: "Walk", category: "Wellness", repeat: "Daily", start: "2027-03-01", time: "07:00",
+    status: "Done", day, slot: "", next: false, outsideDay: false,
+    ...(value === undefined ? {} : { measurement: { value, unit } }),
+  });
+  assert.equal(dailyStepTarget(), 10_000);
+  assert.equal(dailyStepTarget({ target: 12_000, unit: "Steps", period: "Day" }), 12_000);
+  assert.equal(dailyStepTarget({ target: 70_000, unit: "steps", period: "Week" }), 10_000);
+  assert.equal(dailyStepTarget({ target: 30, unit: "minutes", period: "Day" }), 10_000);
+  const points = stepPoints("2027-03-01", "2027-03-07", "2027-03-05", 10_000,
+    [{ date: "2027-03-01", steps: 12_000 }, { date: "2027-03-02", steps: 4_000 }, { date: "2027-03-05", steps: 3_000 }],
+    [walk("2027-03-02", 9_000), walk("2027-03-03", 10_500), walk("2027-03-04", 11_000), walk("2027-03-04", 25, "minutes")]);
+  // Stops at today, prefers Health Connect, and fills gaps with logged steps.
+  assert.deepEqual(points.map((p) => [p.achieved, p.source]), [
+    [12_000, "health"], [4_000, "health"], [10_500, "logged"], [11_000, "logged"], [3_000, "health"],
+  ]);
+  const summary = stepSummary(points, "2027-03-05");
+  assert.equal(summary.achieved, 40_500);
+  assert.equal(summary.target, 50_000);
+  assert.equal(summary.daysHit, 3);
+  assert.equal(summary.best?.date, "2027-03-01");
+  // Today is unfinished, so the streak counts the two earlier days on target.
+  assert.equal(summary.streak, 2);
+  assert.equal(stepSummary(points.slice(0, 4), "2027-03-05").streak, 2);
+  const gaps = stepSummary(stepPoints("2027-03-01", "2027-03-04", "2027-03-05", 10_000,
+    [{ date: "2027-03-02", steps: 11_000 }], []), "2027-03-05");
+  assert.deepEqual([gaps.target, gaps.tracked, gaps.days, gaps.percent], [10_000, 1, 4, 110]);
+  assert.equal(stepSummary(stepPoints("2027-03-05", "2027-03-05", "2027-03-05", 10_000, [], []), "2027-03-05").target, 10_000);
+  const months = monthlyStepPoints(stepPoints("2027-01-30", "2027-02-02", "2027-02-02", 10_000,
+    [{ date: "2027-01-30", steps: 8_000 }, { date: "2027-01-31", steps: 12_000 }, { date: "2027-02-01", steps: 5_000 }], []));
+  assert.deepEqual(months.map((m) => [m.date, m.achieved]), [["2027-01-01", 10_000], ["2027-02-01", 5_000]]);
+  console.log("Walking step target checks passed.");
+}

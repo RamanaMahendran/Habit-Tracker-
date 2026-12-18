@@ -2,6 +2,7 @@ package app.habitgrove.android;
 
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.health.connect.AggregateRecordsGroupedByDurationResponse;
 import android.health.connect.AggregateRecordsRequest;
 import android.health.connect.AggregateRecordsResponse;
 import android.health.connect.HealthConnectException;
@@ -14,6 +15,7 @@ import android.health.connect.datatypes.DataOrigin;
 import android.health.connect.datatypes.DistanceRecord;
 import android.health.connect.datatypes.ExerciseSessionRecord;
 import android.health.connect.datatypes.ExerciseSessionType;
+import android.health.connect.datatypes.StepsRecord;
 import android.health.connect.datatypes.units.Energy;
 import android.health.connect.datatypes.units.Length;
 import android.os.OutcomeReceiver;
@@ -37,6 +39,7 @@ import java.util.function.Consumer;
 
 final class WalkingHealth {
     static final String HISTORY = "android.permission.health.READ_HEALTH_DATA_HISTORY";
+    static final String STEPS = "android.permission.health.READ_STEPS";
     static final String[] BASIC = {
         "android.permission.health.READ_EXERCISE",
         "android.permission.health.READ_DISTANCE",
@@ -51,6 +54,10 @@ final class WalkingHealth {
         return true;
     }
 
+    static boolean hasSteps(Context context) {
+        return context.checkSelfPermission(STEPS) == PackageManager.PERMISSION_GRANTED;
+    }
+
     static JSONObject read(Context context, String from, String through) throws Exception {
         LocalDate requestedStart = LocalDate.parse(from);
         LocalDate endDay = LocalDate.parse(through);
@@ -63,6 +70,8 @@ final class WalkingHealth {
         boolean limited = !history && requestedStart.isBefore(recent);
         LocalDate startDay = limited ? recent : requestedStart;
         JSONArray result = new JSONArray();
+        boolean steps = hasSteps(context);
+        JSONArray stepDays = new JSONArray();
         if (!startDay.isAfter(endDay)) {
             HealthConnectManager manager = context.getSystemService(HealthConnectManager.class);
             if (manager == null) throw new IllegalStateException("Health Connect is unavailable.");
@@ -72,9 +81,13 @@ final class WalkingHealth {
             Map<LocalDate, List<Window>> days = walkingWindows(manager, lookupStart, start, end);
             for (Map.Entry<LocalDate, List<Window>> day : days.entrySet())
                 result.put(dailyTotal(manager, day.getKey(), day.getValue()));
+            if (steps) stepDays = dailySteps(manager, start, end);
         }
         return new JSONObject().put("access", "connected").put("days", result)
             .put("includesDuration", true)
+            .put("includesSteps", true)
+            .put("stepsAccess", steps)
+            .put("steps", stepDays)
             .put("historyLimited", limited);
     }
 
@@ -141,6 +154,29 @@ final class WalkingHealth {
             .put("durationMs", durationMs)
             .put("meters", meters == null ? JSONObject.NULL : meters)
             .put("kcal", kcal == null ? JSONObject.NULL : kcal);
+    }
+
+    // Steps for every IST day in the range, whether or not a workout was logged.
+    // Health Connect removes duplicates across apps using its source priorities.
+    private static JSONArray dailySteps(
+        HealthConnectManager manager, Instant start, Instant end
+    ) throws Exception {
+        AggregateRecordsRequest<Long> request =
+            new AggregateRecordsRequest.Builder<Long>(filter(start, end))
+                .addAggregationType(StepsRecord.STEPS_COUNT_TOTAL)
+                .build();
+        List<AggregateRecordsGroupedByDurationResponse<Long>> groups = await(
+            callback -> manager.aggregateGroupByDuration(
+                request, Duration.ofDays(1), Runnable::run, callback));
+        JSONArray days = new JSONArray();
+        for (AggregateRecordsGroupedByDurationResponse<Long> group : groups) {
+            Long count = group.get(StepsRecord.STEPS_COUNT_TOTAL);
+            if (count == null) continue;
+            days.put(new JSONObject()
+                .put("date", group.getStartTime().atZone(IST).toLocalDate().toString())
+                .put("steps", count));
+        }
+        return days;
     }
 
     private static <T> T aggregate(
