@@ -71,7 +71,7 @@ export function AndroidUpdate({
           <p role="status">
             {message || (installed
               ? "Open the saved installer to update Habit Grove Health."
-              : "Installs alongside Habit Grove. Copy your recovery code from Journal to open the same journal in the new app.")}
+              : "If an older Habit Grove Health won't update, uninstall it first. Copy your recovery code from Journal to open the same journal in the new app.")}
           </p>
         </>
       ) : (
