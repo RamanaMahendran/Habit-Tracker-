@@ -8,6 +8,8 @@ export type Change = {
   day: string;
   payload: Entry["payload"];
   postponeTo?: string;
+  /** Plan changes only: the day a change to a repeating habit starts, today or later. */
+  applyFrom?: string;
 };
 
 export type PendingCheckIn = {

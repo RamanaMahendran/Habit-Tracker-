@@ -210,7 +210,9 @@ export function indexJournal(entries: Entry[]) {
     }
   }
   const rowsForPlan = (versions: Entry[], day: string): Row[] => {
-    const event = versions.findLast((v) => v.day <= day);
+    // The version that started most recently on or before this day. A later save wins a tie.
+    let event: Entry | undefined;
+    for (const v of versions) if (v.day <= day && (!event || v.day >= event.day)) event = v;
     if (!event) return [];
     const latestPlan = versions.at(-1)!.payload as Habit;
     const marks = byDay.get(latestPlan.id + day) || new Map<string, CheckIn>();
