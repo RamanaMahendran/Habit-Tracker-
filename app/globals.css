@@ -3941,3 +3941,95 @@ button.cal-day-name[aria-current="date"]:hover strong {
     grid-column: 1 / -1;
   }
 }
+
+/* Planner: focus timer, daily goals counters, toast undo. */
+.focus-timer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+.focus-readout {
+  display: grid;
+  min-width: 120px;
+}
+.focus-readout strong {
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+.focus-readout small,
+.focus-total {
+  color: var(--muted);
+}
+.focus-modes {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.focus-modes button {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  cursor: pointer;
+}
+.focus-modes button[aria-pressed="true"] {
+  background: var(--tone-soft, #ece6ff);
+  border-color: var(--tone, #6a3fc8);
+  font-weight: 700;
+}
+.goal-counters {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+.goal-counters h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.goal-counters ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.goal-counters li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) auto minmax(60px, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+}
+.goal-count {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.goal-counters .goal-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--tone-soft, #ece6ff);
+  overflow: hidden;
+}
+.goal-counters .goal-bar i {
+  display: block;
+  height: 100%;
+  background: var(--tone, #6a3fc8);
+}
+.goal-counters button {
+  padding: 4px 8px;
+}
+.toast-undo {
+  margin: 0 8px;
+  padding: 2px 10px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
