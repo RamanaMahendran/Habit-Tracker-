@@ -1530,7 +1530,7 @@ export default function App() {
           </div>
         </div>
       </header>
-      <main>
+      <main className="grove-main" data-section={tab}>
         {snapshot.pending.length > 0 && (
           <section className="sync-queue" aria-label="Check-in sync">
             {snapshot.pending.some((item) => !item.error) && (
@@ -1549,7 +1549,7 @@ export default function App() {
           </section>
         )}
         <div
-          className={"page-head" + (tab === "Planner" ? " planner-head" : "")}
+          className={"page-head grove-heading" + (tab === "Planner" ? " planner-head" : "")}
         >
           <div>
             {tab !== "Goal Map" && <div className="eyebrow">
@@ -1579,6 +1579,7 @@ export default function App() {
           </div>
           {tab !== "Goal Map" && <button
             className="primary"
+            aria-label={tab === "Analytics" ? "Export Excel" : "Add habit or task"}
             onClick={() => (tab === "Analytics" ? exportExcel() : newDraft(
               view === "Inbox" ? { repeat: "Once", start: "" } :
               view === "Tasks" ? { repeat: "Once" } : undefined,
@@ -1586,7 +1587,8 @@ export default function App() {
             disabled={exporting || busy}
           >
             {tab === "Analytics" ? <Download size={17} /> : <Plus size={18} />}{" "}
-            {tab === "Analytics" ? "Export Excel" : "Add habit or task"}
+            <span className="desktop-label">{tab === "Analytics" ? "Export Excel" : "Add habit or task"}</span>
+            <span className="phone-label" aria-hidden="true">{tab === "Analytics" ? "Export" : "Add"}</span>
           </button>}
         </div>
         {error && (
@@ -1599,7 +1601,7 @@ export default function App() {
         )}
         {tab === "Planner" && (
           <>
-            <form className="quick-add card" onSubmit={captureTask}>
+            <form className="quick-add card" data-expanded={Boolean(quickText.trim())} onSubmit={captureTask}>
               <div className="row">
                 <label htmlFor="quick-task">Quick add task</label>
                 <a className="quick-inbox" href="#habit-schedule" onClick={() => setView("Inbox")}>
@@ -1664,6 +1666,9 @@ export default function App() {
                   </span>
                 )}
                 <span><strong>{done} / {scheduled.length}</strong> completed</span>
+                <span className="grove-progress-track" aria-hidden="true">
+                  <span style={{ width: `${scheduled.length ? Math.min(100, Math.round(done * 100 / scheduled.length)) : 0}%` }} />
+                </span>
               </span>
               <a className={overdue ? "overdue-shortcut" : "desktop-label"} href="#check-ins">
                 <MessageCircle size={16} aria-hidden="true" />
