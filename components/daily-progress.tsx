@@ -309,7 +309,7 @@ export function ProgressDashboard({
   stepHabit?: Habit;
   onSetStepGoal?: () => void;
   healthSaved?: ReadonlyMap<string, HealthDay>;
-  onHealthRead?: (changes: Change[]) => void;
+  onHealthRead?: (changes: Change[]) => Promise<boolean> | void;
 }) {
   const scheduled = useMemo(() => rows.filter((r) => !r.outsideDay), [rows]);
   const trend = useMemo(
@@ -364,13 +364,18 @@ export function ProgressDashboard({
   const sentHealth = useRef(new Set<string>());
   useEffect(() => {
     if (!liveWalking.android || !healthSaved || !onHealthRead) return;
+    const keyOf = (change: Change) => change.day + JSON.stringify(change.payload);
     const changes = healthChanges(liveWalking.report, healthSaved, today).filter((change) => {
-      const key = change.day + JSON.stringify(change.payload);
+      const key = keyOf(change);
       if (sentHealth.current.has(key)) return false;
       sentHealth.current.add(key);
       return true;
     });
-    if (changes.length) onHealthRead(changes);
+    // If the journal was busy and did not take them, they are offered again next time.
+    if (changes.length)
+      void Promise.resolve(onHealthRead(changes)).then((saved) => {
+        if (saved === false) for (const change of changes) sentHealth.current.delete(keyOf(change));
+      });
   }, [liveWalking.android, liveWalking.report, healthSaved, onHealthRead, today]);
   const thisYear = Number(today.slice(0, 4));
   const selectedYear = Math.min(Number(day.slice(0, 4)), thisYear);
