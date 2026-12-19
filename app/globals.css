@@ -3228,3 +3228,159 @@ button.cal-day-name[aria-current="date"]:hover strong {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+
+/* Analytics: compact, with goal progress and a collapsible activity log. */
+.grove-main[data-section="Analytics"] {
+  padding-top: 14px;
+}
+.grove-main[data-section="Analytics"] .card {
+  padding: 12px 16px;
+}
+.grove-main[data-section="Analytics"] .productivity-areas {
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.grove-main[data-section="Analytics"] .productivity-areas button {
+  padding: 8px 12px;
+  gap: 2px;
+}
+.grove-main[data-section="Analytics"] .analyticshead {
+  gap: 8px 12px;
+  margin: 0 0 8px;
+}
+.grove-main[data-section="Analytics"] .export-btn {
+  margin-left: auto;
+  min-height: 38px;
+  padding: 7px 14px;
+}
+.grove-main[data-section="Analytics"] .day-dashboard {
+  margin-bottom: 8px;
+}
+.grove-main[data-section="Analytics"] .period-tabs {
+  margin-top: 8px;
+}
+.grove-main[data-section="Analytics"] .period-dates {
+  margin-top: 8px;
+}
+.grove-main[data-section="Analytics"] .score-hero {
+  margin: 10px 0 4px;
+  padding: 12px 14px;
+}
+.grove-main[data-section="Analytics"] .completion-calendar {
+  margin-top: 10px;
+  max-width: none;
+}
+.grove-main[data-section="Analytics"] .completion-day {
+  min-height: 40px;
+}
+.goal-progress {
+  margin-bottom: 8px;
+}
+.goal-progress-head {
+  margin-bottom: 8px;
+}
+.goal-progress-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 16px;
+  font-weight: 650;
+}
+.goal-progress-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+}
+.goal-progress-card {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--teal-soft);
+}
+.goal-progress-card[data-active="true"] {
+  border-color: var(--teal);
+  box-shadow: inset 0 0 0 1px var(--teal);
+}
+.goal-progress-main {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  color: inherit;
+}
+.goal-progress-main strong {
+  color: var(--teal);
+}
+.goal-vision {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13px;
+}
+.goal-bar {
+  height: 7px;
+  border-radius: 99px;
+  background: #fff;
+  overflow: hidden;
+}
+.goal-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--teal), var(--blue));
+}
+.goal-progress-main small {
+  color: var(--muted);
+}
+.goal-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.goal-chip {
+  padding: 2px 9px;
+  border-radius: 99px;
+  background: #fff;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--ink);
+}
+.goal-chip:hover {
+  border-color: var(--violet);
+  color: var(--violet);
+}
+.activity-head {
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.activity-head .eyebrow {
+  margin-right: auto;
+}
+.activity-head label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.log-toggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 12px;
+}
+.grove-main[data-section="Analytics"] .empty {
+  padding: 8px 10px;
+}
+.grove-main[data-section="Analytics"] .eyebrow {
+  margin: 0;
+  padding: 0;
+}
+.grove-main[data-section="Analytics"] .card .eyebrow + h2 {
+  margin-top: 2px;
+}
+.grove-main[data-section="Analytics"] .day-heading,
+.grove-main[data-section="Analytics"] .day-dashboard > .row {
+  margin-bottom: 4px;
+}

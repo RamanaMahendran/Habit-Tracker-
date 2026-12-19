@@ -32,6 +32,9 @@ import {
   Inbox,
   CalendarPlus,
   Download,
+  ChevronDown,
+  ChevronUp,
+  Target,
   X,
   Ellipsis,
   SquarePen,
@@ -79,7 +82,7 @@ import {
 import { ProgressDashboard } from "@/components/daily-progress";
 import { GoalMap } from "@/components/goal-map";
 import { CalendarView } from "@/components/calendar-view";
-import { countGoalCheckIns, goalMapEnd, goalMapStart, goalMapYear, readGoalMap, type GoalArea, type GoalMapChange } from "@/lib/goal-map";
+import { countGoalCheckIns, goalAreas, goalMapEnd, goalMapStart, goalMapYear, readGoalMap, type GoalArea, type GoalMapChange } from "@/lib/goal-map";
 import { AndroidUpdate } from "@/components/android-update";
 import { classification, topics } from "@/lib/categories";
 import { slotTimes, messageTime } from "@/lib/interval";
@@ -732,9 +735,11 @@ export default function App() {
     [chatHelp, setChatHelp] = useState(""),
     [toast, setToast] = useState(""),
     [dashboardDay, setDashboardDay] = useState(indiaDay),
-    [dashboardPeriod, setDashboardPeriod] = useState<ProgressPeriod>("Day"),
+    [dashboardPeriod, setDashboardPeriod] = useState<ProgressPeriod>("1 month"),
     [area, setArea] = useState<ProductivityArea | "All">("All"),
     [activityHabit, setActivityHabit] = useState(""),
+    [goalFocus, setGoalFocus] = useState<GoalArea | "">(""),
+    [logOpen, setLogOpen] = useState(true),
     [period, setPeriod] = useState("dashboard"),
     [limit, setLimit] = useState(50),
     [exporting, setExporting] = useState(false);
@@ -902,10 +907,24 @@ export default function App() {
         : [],
     [tab, readRows, bounds.start, bounds.end],
   );
+  const goalCards = useMemo(
+    () => tab !== "Analytics" ? [] : goalAreas.flatMap((name) => {
+      const goal = goalMap.get(name);
+      if (!goal?.vision) return [];
+      const rows = periodRows.filter((row) => goal.actions.has(row.id));
+      const done = rows.filter((row) => row.status === "Done").length;
+      const actions = [...goal.actions]
+        .map((id) => journal.current.find((habit) => habit.id === id))
+        .filter((habit): habit is Habit => Boolean(habit) && !habit!.archived);
+      return [{ name, vision: goal.vision, done, total: rows.length, actions }];
+    }),
+    [tab, goalMap, periodRows, journal],
+  );
   const matchesDashboardFilter = useCallback(
     (row: Row) => (!activityHabit || row.id === activityHabit) &&
+      (!goalFocus || Boolean(goalMap.get(goalFocus)?.actions.has(row.id))) &&
       (area === "All" || productivityArea(row.category) === area),
-    [activityHabit, area],
+    [activityHabit, area, goalFocus, goalMap],
   );
   const dashboardRows = useMemo(() => periodRows.filter(matchesDashboardFilter), [periodRows, matchesDashboardFilter]);
   const comparison = useMemo(() => {
@@ -930,12 +949,9 @@ export default function App() {
     const start =
       period === "all" ? journal.first : moveDay(today, 1 - Number(period));
     return readRows(start, today).filter(
-      (row) =>
-        !row.outsideDay &&
-        (!activityHabit || row.id === activityHabit) &&
-        (area === "All" || productivityArea(row.category) === area),
+      (row) => !row.outsideDay && matchesDashboardFilter(row),
     );
-  }, [activityHabit, dashboardRows, tab, period, readRows, journal.first, today, area]);
+  }, [dashboardRows, tab, period, readRows, journal.first, today, matchesDashboardFilter]);
   const changeDashboardDay = (d: string) => {
     setDashboardDay(d);
     setLimit(50);
@@ -1548,46 +1564,8 @@ export default function App() {
             ))}
           </section>
         )}
-        {tab !== "Planner" && <div className="page-head grove-heading">
-          <div>
-            {tab !== "Goal Map" && <div className="eyebrow">
-              <span className="date-line" />
-              <span className="desktop-label">
-                {displayDay(today, {
-                  weekday: "long",
-                  day: "numeric",
-                  month: "long",
-                })}
-              </span>
-              <span className="phone-label">
-                {displayDay(tab === "Planner" ? day : today, {
-                  weekday: "short",
-                  day: "numeric",
-                  month: "short",
-                })}
-              </span>
-            </div>}
-            <h1>
-              {tab === "Planner"
-                ? "My planner"
-                : tab === "Analytics"
-                  ? "Productivity & wellbeing"
-                  : tab === "Goal Map" ? `${goalMapYear} Goal Map` : tab}
-            </h1>
-          </div>
-          {tab !== "Goal Map" && <button
-            className="primary"
-            aria-label={tab === "Analytics" ? "Export Excel" : "Add habit or task"}
-            onClick={() => (tab === "Analytics" ? exportExcel() : newDraft(
-              view === "Inbox" ? { repeat: "Once", start: "" } :
-              view === "Tasks" ? { repeat: "Once" } : undefined,
-            ))}
-            disabled={exporting || busy}
-          >
-            {tab === "Analytics" ? <Download size={17} /> : <Plus size={18} />}{" "}
-            <span className="desktop-label">{tab === "Analytics" ? "Export Excel" : "Add habit or task"}</span>
-            <span className="phone-label" aria-hidden="true">{tab === "Analytics" ? "Export" : "Add"}</span>
-          </button>}
+        {tab === "Goal Map" && <div className="page-head grove-heading">
+          <h1>{goalMapYear} Goal Map</h1>
         </div>}
         {error && (
           <div className="error" role="alert">
@@ -2060,6 +2038,7 @@ export default function App() {
                     onClick={() => {
                       setArea(name);
                       setActivityHabit("");
+                      setGoalFocus("");
                       setLimit(50);
                     }}
                   >
@@ -2079,6 +2058,71 @@ export default function App() {
                 );
               })}
             </div>
+            <section className="card goal-progress" aria-label="Goal progress">
+              <div className="row goal-progress-head">
+                <h2><Target size={16} aria-hidden="true" /> {goalMapYear} goals</h2>
+                {goalFocus && (
+                  <button type="button" className="linkbtn" onClick={() => setGoalFocus("")}>
+                    Show all activity
+                  </button>
+                )}
+              </div>
+              {goalCards.length ? (
+                <div className="goal-progress-grid">
+                  {goalCards.map((goal) => {
+                    const percent = goal.total ? Math.round((goal.done * 100) / goal.total) : 0;
+                    return (
+                      <div key={goal.name} className="goal-progress-card" data-active={goalFocus === goal.name}>
+                        <button
+                          type="button"
+                          className="goal-progress-main"
+                          aria-pressed={goalFocus === goal.name}
+                          onClick={() => {
+                            setGoalFocus(goalFocus === goal.name ? "" : goal.name);
+                            setActivityHabit("");
+                            setArea("All");
+                            setLimit(50);
+                          }}
+                        >
+                          <strong>{goal.name}</strong>
+                          <span className="goal-vision">{goal.vision}</span>
+                          <span className="goal-bar" aria-hidden="true"><i style={{ width: percent + "%" }} /></span>
+                          <small>
+                            {goal.total
+                              ? `${goal.done}/${goal.total} check-ins · ${percent}%`
+                              : goal.actions.length ? "No check-ins in this period" : "No activity linked yet"}
+                          </small>
+                        </button>
+                        {goal.actions.length > 0 && (
+                          <div className="goal-chips">
+                            {goal.actions.map((habit) => (
+                              <button
+                                type="button"
+                                key={habit.id}
+                                className="goal-chip"
+                                onClick={() => {
+                                  setActivityHabit(habit.id);
+                                  setGoalFocus("");
+                                  setArea("All");
+                                  setLimit(50);
+                                }}
+                              >
+                                {habit.title}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="empty">
+                  Set a goal and link habits to it in Goal Map to see your progress here.{" "}
+                  <button type="button" className="linkbtn" onClick={() => nav("Goal Map")}>Open Goal Map</button>
+                </p>
+              )}
+            </section>
             <div className="analyticshead activity-filter">
               <label>
                 Habit or task
@@ -2087,6 +2131,7 @@ export default function App() {
                   onChange={(event) => {
                     setActivityHabit(event.target.value);
                     setArea("All");
+                    setGoalFocus("");
                     setLimit(50);
                   }}
                 >
@@ -2105,6 +2150,14 @@ export default function App() {
                   Edit goal
                 </button>
               )}
+              <button
+                type="button"
+                className="secondary export-btn"
+                onClick={exportExcel}
+                disabled={exporting || busy}
+              >
+                <Download size={16} aria-hidden="true" /> Export Excel
+              </button>
             </div>
             <ProgressDashboard
               period={dashboardPeriod}
@@ -2128,27 +2181,38 @@ export default function App() {
               onSetStepGoal={stepHabit && (() =>
                 edit({ ...stepHabit, goal: { target: DAILY_STEP_TARGET, unit: "steps", period: "Day" } }))}
             />
-            <div className="analyticshead">
-              <label>
-                Activity log period{" "}
-                <select
-                  value={period}
-                  onChange={(e) => {
-                    setPeriod(e.target.value);
-                    setLimit(50);
-                  }}
-                >
-                  <option value="dashboard">Dashboard dates</option>
-                  <option value="7">Last 7 days</option>
-                  <option value="30">Last 30 days</option>
-                  <option value="365">Last year</option>
-                  <option value="all">All time</option>
-                </select>
-              </label>
-            </div>
             <section className="card activity">
-              {iconTitle(NotebookPen, "Activity log")}
-              <h2>Habit history</h2>
+              <div className="row activity-head">
+                {iconTitle(NotebookPen, "Activity log")}
+                {logOpen && (
+                  <label>
+                    Period{" "}
+                    <select
+                      value={period}
+                      onChange={(e) => {
+                        setPeriod(e.target.value);
+                        setLimit(50);
+                      }}
+                    >
+                      <option value="dashboard">Dashboard dates</option>
+                      <option value="7">Last 7 days</option>
+                      <option value="30">Last 30 days</option>
+                      <option value="365">Last year</option>
+                      <option value="all">All time</option>
+                    </select>
+                  </label>
+                )}
+                <button
+                  type="button"
+                  className="secondary log-toggle"
+                  aria-expanded={logOpen}
+                  onClick={() => setLogOpen(!logOpen)}
+                >
+                  {logOpen ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+                  {logOpen ? "Minimize" : `Show (${history.length})`}
+                </button>
+              </div>
+              {logOpen && (<>
               <div className="scrolltable">
                 <table role="table">
                   <thead role="rowgroup">
@@ -2243,6 +2307,7 @@ export default function App() {
                   Show more
                 </button>
               )}
+              </>)}
             </section>
           </>
         )}
