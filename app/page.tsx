@@ -120,6 +120,8 @@ import { savedHealth } from "@/lib/health-log";
 import { RatingChart } from "@/components/rating-chart";
 import { BoardView, type BoardColumn } from "@/components/board-view";
 import { DayList } from "@/components/day-list";
+import { FocusTimer } from "@/components/focus-timer";
+import { GoalCounters } from "@/components/goal-counters";
 import { planDay, type PlanSlot } from "@/lib/plan-day";
 import { minutes } from "@/lib/interval";
 import { habitStreaks, weekTotals } from "@/lib/streaks";
@@ -793,6 +795,9 @@ export default function App() {
     [message, setMessage] = useState(""),
     [chatHelp, setChatHelp] = useState(""),
     [toast, setToast] = useState(""),
+    [undo, setUndo] = useState<{ message: string; run: () => Promise<boolean> } | null>(null),
+    [focusRequest, setFocusRequest] = useState<{ label: string; nonce: number } | null>(null),
+    [focusToday, setFocusToday] = useState(0),
     [dashboardDay, setDashboardDay] = useState(indiaDay),
     [dashboardPeriod, setDashboardPeriod] = useState<ProgressPeriod>("1 month"),
     [area, setArea] = useState<ProductivityArea | "All">("All"),
@@ -890,9 +895,9 @@ export default function App() {
   }, []);
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(""), 5500);
+    const timer = setTimeout(() => setToast(""), undo?.message === toast ? 9000 : 5500);
     return () => clearTimeout(timer);
-  }, [toast]);
+  }, [toast, undo]);
   useEffect(() => {
     if (android) return;
     if (document.visibilityState === "visible") {
@@ -989,6 +994,26 @@ export default function App() {
     setPlanAsk(null);
     if (changes.length) setToast("Planned " + changes.length + (changes.length === 1 ? " task" : " tasks") + " for " + displayDay(ask.day, { weekday: "short", day: "numeric", month: "short" }));
   }
+  // The + and - buttons on a daily goal save the new amount as a check-in.
+  async function adjustCounter(row: Row, delta: number) {
+    if (busy || !row.goal) return;
+    const current = row.status === "Done" ? row.measurement?.value ?? 0 : 0;
+    const value = Math.min(1_000_000, Math.max(0, current + delta));
+    if (value === current) return;
+    const payload = value > 0
+      ? { status: "Done", note: row.note ?? "", slot: row.slot, measurement: { value, unit: row.goal.unit },
+          actualTime: row.actualTime || (row.day === indiaDay() ? indiaTime() : undefined) }
+      : { status: "Pending", note: "", slot: row.slot };
+    await save([{ uid: crypto.randomUUID(), habit: row.id, kind: "status", day: row.day, payload }]);
+  }
+  const finishFocus = useCallback((label: string, minutes: number) => {
+    if (!minutes) {
+      setToast("Break over. Ready for the next focus session?");
+      return;
+    }
+    setFocusToday((total) => total + minutes);
+    setToast("Focus session done" + (label ? " · " + label : "") + " · " + minutes + " min");
+  }, []);
   async function moveCard(row: Row, to: BoardColumn) {
     if (busy) return;
     const plan = journal.current.find((item) => item.id === row.id);
@@ -1234,7 +1259,7 @@ export default function App() {
         },
       ])
     ) {
-      setToast(
+      const message =
         r.title +
           (r.reviewPreviousDay
             ? " · Saved for " +
@@ -1243,8 +1268,15 @@ export default function App() {
               ? " · " + displayTime(r.time)
               : "") +
           " · " +
-          checkInLabel(r, status),
-      );
+          checkInLabel(r, status);
+      setToast(message);
+      if (r.status !== status) {
+        const before = r.status, uid = crypto.randomUUID();
+        setUndo({
+          message,
+          run: () => save([{ uid, habit: r.id, kind: "status", day: r.day, payload: { status: before, note: "", slot: r.slot } }]),
+        });
+      }
       setChatHelp("");
       return true;
     }
@@ -1925,6 +1957,16 @@ export default function App() {
                 )}
               </section>
             )}
+            {day === today && (
+              <GoalCounters
+                rows={journal.checkIns(today).filter((row) =>
+                  row.goal?.period === "Day" && !row.rolling && !isStepUnit(row.goal.unit) && !row.outsideDay)}
+                busy={busy}
+                onAdjust={(row, delta) => void adjustCounter(row, delta)}
+              />
+            )}
+            <FocusTimer request={focusRequest} onFinish={finishFocus} />
+            {focusToday > 0 && <small className="focus-total">Focused today: {focusToday} min</small>}
             <div className="planner-summary" aria-label="Daily progress">
               <span className="planner-completion">
                 {day === today && (
@@ -2789,6 +2831,17 @@ export default function App() {
                 Reschedule
               </button>
             )}
+            {calendarRow.status === "Pending" && (
+              <button
+                className="secondary"
+                onClick={() => {
+                  setFocusRequest({ label: calendarRow.title, nonce: Date.now() });
+                  setCalendarOpen(null);
+                }}
+              >
+                Focus 25 min
+              </button>
+            )}
             <button className="secondary" onClick={() => setCalendarOpen(null)}>
               Close
             </button>
@@ -3200,6 +3253,21 @@ export default function App() {
       {toast && (
         <div className="toast" role="status">
           {toast}
+          {undo?.message === toast && (
+            <button
+              type="button"
+              className="toast-undo"
+              disabled={busy}
+              onClick={async () => {
+                const action = undo;
+                setUndo(null);
+                setToast("");
+                if (await action.run()) setToast("Undone");
+              }}
+            >
+              Undo
+            </button>
+          )}
           <button onClick={() => setToast("")} aria-label="Dismiss">
             <X size={15} />
           </button>
