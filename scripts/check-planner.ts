@@ -574,3 +574,17 @@ console.log("Today timeline grouping and check-in eligibility checks passed.");
   assert.equal(isTracked({ track: false }), false);
   console.log("Track flag checks passed.");
 }
+
+{
+  const { planDay } = await import("../lib/plan-day");
+  const block = (time: string, duration?: number) => ({ time, duration, status: "Pending" }) as Row;
+  const result = planDay(
+    [block("09:00", 60), block("10:30", 30)],
+    [{ id: "a", title: "A" }, { id: "b", title: "B", duration: 60 }, { id: "c", title: "C", duration: 45 }],
+    { from: 9 * 60 + 5 },
+  );
+  assert.deepEqual(result.placed.map((p) => p.id + "@" + p.time), ["a@10:00", "b@11:00", "c@12:00"]);
+  const full = planDay([block("08:00", 13 * 60)], [{ id: "x", title: "X" }]);
+  assert.deepEqual(full, { placed: [], left: ["X"] });
+  console.log("Plan my day checks passed.");
+}

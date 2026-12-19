@@ -3868,3 +3868,76 @@ button.cal-day-name[aria-current="date"]:hover strong {
   padding: 3px 8px;
   font-size: 12px;
 }
+
+/* Planner: Plan my day and The day list. */
+.plan-day {
+  justify-self: start;
+  margin-bottom: 6px;
+}
+.plan-preview {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+.plan-preview li {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+}
+.plan-preview small {
+  color: var(--muted);
+}
+.day-list {
+  margin-top: 12px;
+}
+.day-list h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0 0 6px;
+}
+.day-list h3 small {
+  color: var(--muted);
+  font-weight: 500;
+}
+.day-list ol {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.day-list li button {
+  display: grid;
+  grid-template-columns: 150px 1fr auto;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--tone);
+  border-radius: 10px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+.day-list li[data-status="Done"] b {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.day-list time,
+.day-list span {
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (max-width: 560px) {
+  .day-list li button {
+    grid-template-columns: 1fr auto;
+  }
+  .day-list li time {
+    grid-column: 1 / -1;
+  }
+}
