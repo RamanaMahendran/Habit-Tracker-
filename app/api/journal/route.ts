@@ -22,6 +22,7 @@ import {
   isInboxTask,
   validDuration,
   NEXT_STEP_LIMIT,
+  validRating,
 } from "@/lib/habits";
 export const dynamic = "force-dynamic";
 const reply = (x: unknown, status = 200) =>
@@ -86,6 +87,7 @@ async function restoreBackup(user: string, events: unknown) {
     } else if (entry.kind !== "status" || !["Done", "Skipped", "Pending"].includes(value.status) ||
         typeof value.note !== "string" || value.note.length > 1000 ||
         (value.nextStep !== undefined && (typeof value.nextStep !== "string" || value.nextStep.length > NEXT_STEP_LIMIT)) ||
+        (value.rating !== undefined && !validRating(value.rating)) ||
         (value.slot !== undefined && typeof value.slot !== "string") ||
         (value.actualTime !== undefined && (typeof value.actualTime !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.actualTime))) ||
         (value.measurement && (!validQuantity(value.measurement.value) || !validUnit(value.measurement.unit)))) {
@@ -329,6 +331,7 @@ export async function POST(req: Request) {
         typeof v.note !== "string" ||
         v.note.length > 1000 ||
         (v.nextStep !== undefined && (typeof v.nextStep !== "string" || v.nextStep.length > NEXT_STEP_LIMIT)) ||
+        (v.rating !== undefined && (v.status !== "Done" || !validRating(v.rating))) ||
         (v.measurement !== undefined && (v.status !== "Done" || !v.measurement ||
           !validQuantity(v.measurement.value) || !validUnit(v.measurement.unit)))
       )
@@ -429,6 +432,7 @@ export async function POST(req: Request) {
         status: v.status,
         note: v.note,
         ...(typeof v.nextStep === "string" && v.nextStep.trim() ? { nextStep: v.nextStep.trim() } : {}),
+        ...(validRating(v.rating) ? { rating: v.rating } : {}),
         slot,
         ...(actualTime ? { actualTime } : {}),
         ...(v.measurement ? { measurement: { value: v.measurement.value, unit: v.measurement.unit } } : {}),
