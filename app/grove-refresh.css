@@ -202,3 +202,52 @@ body > header {
     font-size: 11px;
   }
 }
+@media (min-width: 1000px) {
+  .headwrap, .grove-main {
+    width: 100%;
+    max-width: none;
+    padding-inline: clamp(22px, 2.25vw, 48px);
+  }
+  .grove-main .columns {
+    grid-template-columns: minmax(0, 2.7fr) minmax(300px, 1fr);
+  }
+  .grove-main[data-section="Goal Map"] .goal-map { max-width: 1240px; }
+}
+@media (min-width: 1000px) {
+  .grove-main .quick-add.card {
+    width: min(100%, 490px);
+    transition: width 180ms ease-out;
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px 11px;
+    padding: 6px 9px 6px 12px;
+    border-radius: 11px;
+    box-shadow: none;
+  }
+  .grove-main .quick-add[data-expanded="true"] { width: min(100%, 715px); }
+  .grove-main .quick-add > .row { display: contents; }
+  .grove-main .quick-add label { white-space: nowrap; }
+  .grove-main .quick-add .quick-inbox {
+    border-radius: 7px;
+    padding-inline: 7px;
+    background: var(--violet-soft);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .grove-main .quick-add-controls input,
+  .grove-main .quick-add-controls button { min-height: 36px; }
+  .grove-main .quick-add .quick-error { grid-column: 1 / -1; }
+  .grove-main #quick-task-hint {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grove-main .quick-add.card { transition: none; }
+}

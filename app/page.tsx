@@ -1601,7 +1601,7 @@ export default function App() {
         )}
         {tab === "Planner" && (
           <>
-            <form className="quick-add card" onSubmit={captureTask}>
+            <form className="quick-add card" data-expanded={Boolean(quickText.trim())} onSubmit={captureTask}>
               <div className="row">
                 <label htmlFor="quick-task">Quick add task</label>
                 <a className="quick-inbox" href="#habit-schedule" onClick={() => setView("Inbox")}>
