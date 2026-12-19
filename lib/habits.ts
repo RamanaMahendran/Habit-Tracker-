@@ -1,6 +1,7 @@
 import { slotTimes, parseInterval, minutes, type InDay } from "./interval";
 import { suggestCategory } from "./categories";
 import type { GoalMapChange } from "./goal-map";
+import type { HealthDay } from "./health-log";
 export { categories } from "./categories";
 export const frequencies = ["Daily", "Weekdays", "Weekly", "Custom days", "Every N days", "Once"] as const;
 export const weekdayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -47,9 +48,9 @@ export type Entry = {
   seq: number;
   uid?: string;
   habit: string;
-  kind: "plan" | "status" | "goal-map";
+  kind: "plan" | "status" | "goal-map" | "health";
   day: string;
-  payload: Habit | CheckIn | GoalMapChange;
+  payload: Habit | CheckIn | GoalMapChange | HealthDay;
   created: string;
 };
 export type Row = Habit & {

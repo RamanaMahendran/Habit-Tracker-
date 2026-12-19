@@ -116,7 +116,8 @@ export function useJournal() {
     saving.current = true;
     setBusy(true);
     try {
-      if (changes.every((entry) => entry.kind === "status")) {
+      // Check-ins and walking totals are queued on the device and sent in the background.
+      if (changes.every((entry) => entry.kind === "status" || entry.kind === "health")) {
         try {
           const created = new Date().toISOString();
           update(await journalSnapshot((current) => ({

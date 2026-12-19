@@ -118,7 +118,9 @@ export function StepTarget({
 
   let note: React.ReactNode = null;
   if (!android) {
-    note = <>Open Habit Grove Health on Android to count steps automatically.</>;
+    note = report
+      ? <>Synced from Habit Grove Health on your phone. Open the app to update it.</>
+      : <>Open Habit Grove Health on Android to count steps automatically.</>;
   } else if (busy) {
     note = <span role="status">Reading steps from Health Connect…</span>;
   } else if (error) {

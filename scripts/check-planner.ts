@@ -12,6 +12,7 @@ import { progressStatus, timingNote } from "../components/daily-progress";
 import assert from "node:assert/strict";
 import { indexJournal, isInboxTask, isOverdue, type Entry, type Habit, type Row } from "../lib/habits";
 import { dailyStepTarget, monthlyStepPoints, stepPoints, stepSummary } from "../lib/steps";
+import { HEALTH_STREAM, healthChanges, savedHealth, savedReport, validHealthDay } from "../lib/health-log";
 import { answerPlan } from "../lib/planning-assistant";
 import { quickAddTask } from "../lib/quick-add";
 import { todayTimeline } from "../lib/today-timeline";
@@ -503,4 +504,42 @@ console.log("Today timeline grouping and check-in eligibility checks passed.");
     [{ date: "2027-01-30", steps: 8_000 }, { date: "2027-01-31", steps: 12_000 }, { date: "2027-02-01", steps: 5_000 }], []));
   assert.deepEqual(months.map((m) => [m.date, m.achieved]), [["2027-01-01", 10_000], ["2027-02-01", 5_000]]);
   console.log("Walking step target checks passed.");
+}
+
+{
+  const report = {
+    access: "connected" as const,
+    days: [{ date: "2027-03-01", meters: 4200.4, kcal: 210.6, durationMs: 45 * 60_000 }],
+    steps: [{ date: "2027-03-01", steps: 9_100 }, { date: "2027-03-02", steps: 3_000 }, { date: "2027-03-04", steps: 50 }],
+    historyLimited: false,
+    includesDuration: true,
+    includesSteps: true,
+    stepsAccess: true,
+  };
+  const first = healthChanges(report, new Map(), "2027-03-02");
+  // Future days are ignored, totals are rounded, and every day is one stream event.
+  assert.deepEqual(first.map((c) => [c.day, c.habit, c.kind, c.payload]), [
+    ["2027-03-01", HEALTH_STREAM, "health", { source: "health-connect", minutes: 45, meters: 4200, kcal: 211, steps: 9_100 }],
+    ["2027-03-02", HEALTH_STREAM, "health", { source: "health-connect", steps: 3_000 }],
+  ]);
+  const stored: Entry[] = first.map((c, i) => ({ ...c, seq: i + 1, created: "2027-03-02T10:00:00Z" } as Entry));
+  const saved = savedHealth(stored);
+  assert.equal(healthChanges(report, saved, "2027-03-02").length, 0);
+  // Today's rising count is saved again only after a real change.
+  const later = { ...report, steps: [{ date: "2027-03-01", steps: 9_100 }, { date: "2027-03-02", steps: 3_100 }] };
+  assert.equal(healthChanges(later, saved, "2027-03-02").length, 0);
+  const more = { ...report, steps: [{ date: "2027-03-01", steps: 9_100 }, { date: "2027-03-02", steps: 4_000 }] };
+  assert.deepEqual(healthChanges(more, saved, "2027-03-02").map((c) => c.day), ["2027-03-02"]);
+  // Without step access, saved steps stay and other totals still update.
+  const noSteps = { ...report, stepsAccess: false, days: [{ date: "2027-03-01", meters: 5000, kcal: 250, durationMs: 50 * 60_000 }] };
+  assert.deepEqual(healthChanges(noSteps, saved, "2027-03-02")[0].payload,
+    { source: "health-connect", minutes: 50, meters: 5000, kcal: 250, steps: 9_100 });
+  const rebuilt = savedReport(saved, "2027-03-01", "2027-03-31");
+  assert.deepEqual(rebuilt?.steps, [{ date: "2027-03-01", steps: 9_100 }, { date: "2027-03-02", steps: 3_000 }]);
+  assert.equal(rebuilt?.days[0].durationMs, 45 * 60_000);
+  assert.equal(savedReport(saved, "2027-04-01", "2027-04-30"), undefined);
+  assert.equal(validHealthDay({ source: "health-connect", steps: 1.5 }), null);
+  assert.equal(validHealthDay({ source: "health-connect" }), null);
+  assert.equal(validHealthDay({ source: "other", steps: 10 }), null);
+  console.log("Walking data sync checks passed.");
 }
