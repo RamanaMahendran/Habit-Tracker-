@@ -81,7 +81,7 @@ export function JournalAccess({
         }
         storeJournalKey(key);
       }
-      location.replace("/?view=habits");
+      location.replace("/");
     } catch (e) {
       setNotice((e as Error).message);
     } finally {

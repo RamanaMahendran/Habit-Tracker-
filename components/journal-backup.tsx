@@ -69,7 +69,7 @@ export function JournalBackup({ snapshot }: { snapshot: JournalSnapshot }) {
       return { events: restored ? [] : stored.events, pending: [...pending.values()] };
     }, backup.key);
     storeJournalKey(backup.key);
-    location.replace("/?view=habits");
+    location.replace("/");
   }
 
   return (
