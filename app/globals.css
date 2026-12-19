@@ -3580,3 +3580,64 @@ button.cal-day-name[aria-current="date"]:hover strong {
 .cal-event:focus-visible .cal-resize::after {
   opacity: 0.6;
 }
+
+/* Learning journal: one timeline per topic. */
+.journal-projects {
+  display: grid;
+  gap: 10px;
+}
+.journal-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.journal-project {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--tone);
+  border-radius: 12px;
+  background: #fff;
+}
+.journal-project h3 {
+  margin: 0;
+}
+.journal-project > small {
+  color: var(--muted);
+}
+.journal-timeline {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0 0 0 14px;
+  list-style: none;
+  border-left: 2px solid var(--tone-soft);
+}
+.journal-timeline li {
+  position: relative;
+}
+.journal-timeline li::before {
+  content: "";
+  position: absolute;
+  left: -20px;
+  top: 5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+.journal-timeline time {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+.journal-timeline p {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+}
+.journal-next {
+  color: var(--tone);
+}
+.log-next-task {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
