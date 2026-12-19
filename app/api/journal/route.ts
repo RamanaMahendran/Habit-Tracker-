@@ -21,6 +21,7 @@ import {
   isTask,
   isInboxTask,
   validDuration,
+  NEXT_STEP_LIMIT,
 } from "@/lib/habits";
 export const dynamic = "force-dynamic";
 const reply = (x: unknown, status = 200) =>
@@ -71,6 +72,7 @@ async function restoreBackup(user: string, events: unknown) {
           typeof value.time !== "string" || (value.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.time)) ||
           (value.inDay && !slotTimes(value.time, value.inDay).length) ||
           (value.duration !== undefined && !validDuration(value.duration)) ||
+          (value.journal !== undefined && typeof value.journal !== "boolean") ||
           (value.goal && (!validQuantity(value.goal.target) || !validUnit(value.goal.unit) || !goalPeriods.includes(value.goal.period))) ||
           (value.repeat === "Every N days" && (!Number.isInteger(value.dayInterval) || value.dayInterval < 2 || value.dayInterval > 365)) ||
           (value.repeat === "Custom days" && (!Array.isArray(value.weekdays) || !value.weekdays.length ||
@@ -83,6 +85,7 @@ async function restoreBackup(user: string, events: unknown) {
         return reply({ error: "Invalid walking totals in backup." }, 400);
     } else if (entry.kind !== "status" || !["Done", "Skipped", "Pending"].includes(value.status) ||
         typeof value.note !== "string" || value.note.length > 1000 ||
+        (value.nextStep !== undefined && (typeof value.nextStep !== "string" || value.nextStep.length > NEXT_STEP_LIMIT)) ||
         (value.slot !== undefined && typeof value.slot !== "string") ||
         (value.actualTime !== undefined && (typeof value.actualTime !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.actualTime))) ||
         (value.measurement && (!validQuantity(value.measurement.value) || !validUnit(value.measurement.unit)))) {
@@ -268,7 +271,8 @@ export async function POST(req: Request) {
           !validUnit(h.goal.unit) || !goalPeriods.includes(h.goal.period))) ||
         typeof h.time !== "string" ||
         (h.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(h.time)) ||
-        (h.duration !== undefined && !validDuration(h.duration))
+        (h.duration !== undefined && !validDuration(h.duration)) ||
+        (h.journal !== undefined && typeof h.journal !== "boolean")
       )
         return reply({ error: "Check the habit details." }, 400);
       const last = await env
@@ -290,6 +294,7 @@ export async function POST(req: Request) {
         time: h.time,
         repeat: h.repeat,
         ...(h.duration ? { duration: h.duration } : {}),
+        ...(typeof h.journal === "boolean" ? { journal: h.journal } : {}),
         ...(h.repeat === "Custom days" ? { weekdays: [...new Set(h.weekdays as number[])] } : {}),
         ...(h.repeat === "Every N days" ? { dayInterval: h.dayInterval } : {}),
         ...(h.goal ? { goal: { target: h.goal.target, unit: h.goal.unit, period: h.goal.period } } : {}),
@@ -317,6 +322,7 @@ export async function POST(req: Request) {
         !["Done", "Skipped", "Pending"].includes(v.status) ||
         typeof v.note !== "string" ||
         v.note.length > 1000 ||
+        (v.nextStep !== undefined && (typeof v.nextStep !== "string" || v.nextStep.length > NEXT_STEP_LIMIT)) ||
         (v.measurement !== undefined && (v.status !== "Done" || !v.measurement ||
           !validQuantity(v.measurement.value) || !validUnit(v.measurement.unit)))
       )
@@ -416,6 +422,7 @@ export async function POST(req: Request) {
       data = {
         status: v.status,
         note: v.note,
+        ...(typeof v.nextStep === "string" && v.nextStep.trim() ? { nextStep: v.nextStep.trim() } : {}),
         slot,
         ...(actualTime ? { actualTime } : {}),
         ...(v.measurement ? { measurement: { value: v.measurement.value, unit: v.measurement.unit } } : {}),

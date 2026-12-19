@@ -68,6 +68,8 @@ import {
   advanceReminderAt,
   reminderDay,
   DEFAULT_DURATION,
+  NEXT_STEP_LIMIT,
+  wantsLog,
   durationChoices,
   durationLabel,
   type Row,
@@ -121,7 +123,7 @@ const tabs: { name: string; icon: LucideIcon }[] = [
 ];
 type CalendarMode = "Day" | "Week" | "Month" | "Agenda";
 const calendarModes: CalendarMode[] = ["Day", "Week", "Month", "Agenda"];
-const plannerViews = ["Calendar", "Scheduled", "All habits", "Tasks", "Inbox"] as const;
+const plannerViews = ["Calendar", "Scheduled", "All habits", "Tasks", "Inbox", "Journal"] as const;
 type PlannerView = (typeof plannerViews)[number];
 const icons: Record<string, typeof Leaf> = {
   Health: HeartPulse,
@@ -337,6 +339,14 @@ function Fields({
           </select>
         </label>
       )}
+      <label className="confirmkey">
+        <input
+          type="checkbox"
+          checked={wantsLog(h)}
+          onChange={(e) => change({ ...h, journal: e.target.checked })}
+        />{" "}
+        Ask what I learned and my next step when I mark it done
+      </label>
       {allowInbox && isInboxTask(h) && <small className="inbox-hint">Without a date, this task stays in your Inbox.</small>}
       {!task && (
         <label>
@@ -742,6 +752,12 @@ export default function App() {
     [view, setView] = useState<PlannerView>("Calendar"),
     [calendarMode, setCalendarMode] = useState<CalendarMode>("Day"),
     [skipAsk, setSkipAsk] = useState(false),
+    [logAsk, setLogAsk] = useState<Row | null>(null),
+    [logLearned, setLogLearned] = useState(""),
+    [logNext, setLogNext] = useState(""),
+    [logAddTask, setLogAddTask] = useState(true),
+    [logDate, setLogDate] = useState(""),
+    [journalTopic, setJournalTopic] = useState(""),
     [calendarOpen, setCalendarOpen] = useState<string | null>(null),
     [draft, setDraft] = useState<Habit | null>(null),
     [draftGoal, setDraftGoal] = useState<GoalArea | null>(null),
@@ -924,6 +940,16 @@ export default function App() {
     if (!ids.size) return new Map();
     return countGoalCheckIns(readRows(goalMapStart, today < goalMapEnd ? today : goalMapEnd), ids, today);
   }, [tab, today, goalMap, readRows]);
+  // Everything written in the learning log over the last year, newest first, grouped by topic.
+  const journalTopics = useMemo(() => {
+    if (view !== "Journal") return [];
+    const topics = new Map<string, Row[]>();
+    for (const row of readRows(moveDay(today, -365), today)) {
+      if (row.status !== "Done" || !(row.note?.trim() || row.nextStep)) continue;
+      topics.set(row.id, [...(topics.get(row.id) ?? []), row]);
+    }
+    return [...topics.values()];
+  }, [view, readRows, today]);
   const periodRows = useMemo(
     () =>
       tab === "Analytics"
@@ -1015,6 +1041,32 @@ export default function App() {
     };
   }
   const skipConfirmed = useRef(false);
+  const logConfirmed = useRef(false);
+  // Saves the learning log with the check-in, and can add the next step as a task.
+  async function finishLog(withText: boolean) {
+    const row = logAsk;
+    if (!row || busy) return;
+    const learned = withText ? logLearned.trim() : "";
+    const next = withText ? logNext.trim() : "";
+    logConfirmed.current = true;
+    const ok = await mark(row, "Done", learned, undefined, undefined, next || undefined);
+    logConfirmed.current = false;
+    if (!ok) return;
+    setLogAsk(null);
+    if (next && logAddTask && logDate >= today) {
+      const task: Habit = {
+        ...blank(logDate),
+        title: next,
+        category: row.category,
+        autoCategory: false,
+        repeat: "Once",
+        time: "",
+        planNote: "Next step after “" + row.title + "”",
+      };
+      if (await save([planChange(task)]))
+        setToast("Added “" + next + "” for " + displayDay(logDate, { weekday: "short", day: "numeric", month: "short" }));
+    }
+  }
   function canPostpone(row: Row) {
     return row.status === "Pending" && isTask(row) &&
       openTasks.some((task) => task.id === row.id && task.day === row.day) &&
@@ -1047,6 +1099,7 @@ export default function App() {
     note = "",
     actualTime?: string,
     measurement?: Measurement | null,
+    nextStep?: string,
   ) {
     // Skipping a one-time task drops it, so offer to move it to another day first.
     if (status === "Skipped" && !skipConfirmed.current && canPostpone(r)) {
@@ -1068,6 +1121,16 @@ export default function App() {
       });
       return false;
     }
+    // Learning items ask what was learned and what comes next before they are marked done.
+    if (status === "Done" && measurement === undefined && !note && !nextStep &&
+        !logConfirmed.current && wantsLog(r)) {
+      setLogLearned("");
+      setLogNext("");
+      setLogAddTask(true);
+      setLogDate(tomorrow);
+      setLogAsk(r);
+      return false;
+    }
     if (
       await save([
         {
@@ -1078,6 +1141,7 @@ export default function App() {
           payload: {
             status,
             note,
+            nextStep: nextStep || undefined,
             slot: r.slot,
             actualTime: status === "Done"
               ? actualTime || (r.day === indiaDay() ? indiaTime() : undefined)
@@ -1871,6 +1935,47 @@ export default function App() {
                       <p className="empty">Nothing planned yet. Use <b>Add habit or task</b> to fill your calendar.</p>
                     )}
                   </>
+                ) : view === "Journal" ? (
+                  journalTopics.length ? (
+                    <div className="journal-projects">
+                      <label className="journal-filter">
+                        Topic{" "}
+                        <select value={journalTopic} onChange={(e) => setJournalTopic(e.target.value)}>
+                          <option value="">All topics</option>
+                          {journalTopics.map((entries) => (
+                            <option key={entries[0].id} value={entries[0].id}>{entries[0].title}</option>
+                          ))}
+                        </select>
+                      </label>
+                      {journalTopics
+                        .filter((entries) => !journalTopic || entries[0].id === journalTopic)
+                        .map((entries) => (
+                          <section className="journal-project" key={entries[0].id} data-category={entries[0].category}>
+                            <h3>{entries[0].title}</h3>
+                            <small>
+                              {entries.length} {entries.length === 1 ? "entry" : "entries"} · since{" "}
+                              {displayDay(entries[entries.length - 1].day, { day: "numeric", month: "short", year: "numeric" })}
+                            </small>
+                            <ol className="journal-timeline">
+                              {entries.map((entry) => (
+                                <li key={entry.day + entry.slot}>
+                                  <time dateTime={entry.day}>
+                                    {displayDay(entry.day, { weekday: "short", day: "numeric", month: "short" })}
+                                  </time>
+                                  {entry.note?.trim() && <p>{entry.note}</p>}
+                                  {entry.nextStep && <p className="journal-next"><b>Next:</b> {entry.nextStep}</p>}
+                                </li>
+                              ))}
+                            </ol>
+                          </section>
+                        ))}
+                    </div>
+                  ) : (
+                    <p className="empty">
+                      Nothing in your journal yet. When you mark a Learning task done, write what you learned and your next
+                      small step, and the story of each topic builds up here.
+                    </p>
+                  )
                 ) : view === "Scheduled" ? (
                   rows.length ? (
                     timeline ? (
@@ -2599,6 +2704,53 @@ export default function App() {
             <button className="primary" disabled={busy}>
               Save check-in
             </button>
+          </form>
+        </Modal>
+      )}
+      {logAsk && (
+        <Modal title={logAsk.title} close={() => setLogAsk(null)}>
+          <form
+            className="fields"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void finishLog(true);
+            }}
+          >
+            <label>
+              What did I do or learn?
+              <textarea
+                rows={3}
+                maxLength={1000}
+                autoFocus
+                value={logLearned}
+                onChange={(e) => setLogLearned(e.target.value)}
+              />
+            </label>
+            <label>
+              My next small step
+              <input
+                maxLength={NEXT_STEP_LIMIT}
+                placeholder="e.g. Practise spotting five candlestick patterns"
+                value={logNext}
+                onChange={(e) => setLogNext(e.target.value)}
+              />
+            </label>
+            {logNext.trim() && (
+              <div className="row log-next-task">
+                <label className="confirmkey">
+                  <input type="checkbox" checked={logAddTask} onChange={(e) => setLogAddTask(e.target.checked)} />{" "}
+                  Add it as a task on
+                </label>
+                <input type="date" min={today} value={logDate} disabled={!logAddTask}
+                  onChange={(e) => setLogDate(e.target.value)} />
+              </div>
+            )}
+            <div className="row">
+              <button type="submit" className="primary" disabled={busy}>Save and mark done</button>
+              <button type="button" className="secondary" disabled={busy} onClick={() => void finishLog(false)}>
+                Skip the log
+              </button>
+            </div>
           </form>
         </Modal>
       )}

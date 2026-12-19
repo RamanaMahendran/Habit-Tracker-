@@ -35,7 +35,12 @@ export type Habit = {
   checkInStyle?: "watched-missed";
   /** Length of the block on the calendar, in minutes. Not set means the default. */
   duration?: number;
+  /** Ask what was learned and the next step when this is marked done. Learning items ask by default. */
+  journal?: boolean;
 };
+export const NEXT_STEP_LIMIT = 300;
+export const wantsLog = (item: Pick<Habit, "journal" | "category">) =>
+  item.journal ?? item.category === "Learning";
 export const DEFAULT_DURATION = 30;
 export const durationChoices = [15, 30, 45, 60, 90, 120, 180, 240, 360, 480];
 export const validDuration = (value: unknown): value is number =>
@@ -50,6 +55,7 @@ export const isInboxTask = (item: Pick<Habit, "repeat" | "start">) =>
 export type CheckIn = {
   status: string;
   note: string;
+  nextStep?: string;
   slot?: string;
   actualTime?: string;
   measurement?: Measurement;
@@ -68,6 +74,7 @@ export type Row = Habit & {
   day: string;
   slot: string;
   note?: string;
+  nextStep?: string;
   actualTime?: string;
   measurement?: Measurement;
   next: boolean;
@@ -172,6 +179,7 @@ export function rowsForHabit(
       next,
       outsideDay,
       note: mark?.note,
+      nextStep: mark?.nextStep,
       actualTime: mark?.actualTime,
       measurement: status === "Done" ? mark?.measurement : undefined,
     };
