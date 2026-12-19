@@ -74,6 +74,8 @@ import {
   wantsLog,
   durationChoices,
   durationLabel,
+  STEP_LIMIT,
+  stepsFromText,
   type Row,
   type Habit,
 } from "@/lib/habits";
@@ -121,10 +123,11 @@ import { RatingChart } from "@/components/rating-chart";
 import { BoardView, type BoardColumn } from "@/components/board-view";
 import { DayList } from "@/components/day-list";
 import { FocusTimer } from "@/components/focus-timer";
+import { ProgressRing } from "@/components/progress-ring";
 import { GoalCounters } from "@/components/goal-counters";
 import { planDay, type PlanSlot } from "@/lib/plan-day";
 import { minutes } from "@/lib/interval";
-import { habitStreaks, weekTotals } from "@/lib/streaks";
+import { habitStreaks, weekStart, weekTotals } from "@/lib/streaks";
 
 const tabs: { name: string; icon: LucideIcon }[] = [
   { name: "Planner", icon: CalendarDays },
@@ -277,6 +280,7 @@ function Fields({
   const rule = h.inDay;
   const times = slotTimes(h.time, rule);
   const task = isTask(h);
+  const [stepsText, setStepsText] = useState(() => (h.steps ?? []).map((step) => step.text).join("\n"));
   const hasHabitOptions = !task || !!(rule || h.goal || h.reviewPreviousDay || h.checkInStyle);
   return (
     <div className="fields plan-fields">
@@ -365,6 +369,21 @@ function Fields({
         />{" "}
         Track progress (counts in Analytics, streaks and goals). Untick for a reminder only.
       </label>
+      {task && (
+        <label>
+          Steps, one per line (up to {STEP_LIMIT})
+          <textarea
+            rows={3}
+            placeholder={"Gather documents\nFill the form\nSubmit"}
+            value={stepsText}
+            onChange={(e) => {
+              setStepsText(e.target.value);
+              const steps = stepsFromText(e.target.value, h.steps);
+              change({ ...h, steps: steps.length ? steps : undefined });
+            }}
+          />
+        </label>
+      )}
       {allowInbox && isInboxTask(h) && <small className="inbox-hint">Without a date, this task stays in your Inbox.</small>}
       {!task && (
         <label>
@@ -958,14 +977,33 @@ export default function App() {
     [journal],
   );
   // A reminder-only item (Track off) leaves the calendar once it is done.
+  // The Planner's ring for this week, and ideas for what to do next.
+  const planner = useMemo(() => {
+    if (tab !== "Planner") return null;
+    const rows = readRows(moveDay(today, -60), today).filter((row) => isTracked(row) && !row.outsideDay);
+    const week = weekTotals(rows, today).thisWeek;
+    const atRisk = habitStreaks(rows, today).find((streak) =>
+      streak.current >= 3 && rows.some((row) => row.id === streak.id && row.day === today && row.status === "Pending"));
+    return { week, atRisk };
+  }, [tab, readRows, today]);
+  const overdueTasks = openTasks.filter((row) => reminderDay(row) < today);
+  async function moveOverdue() {
+    let moved = 0;
+    for (const row of overdueTasks) {
+      if (!(await save([{ ...planChange(row), postponeTo: tomorrow }]))) break;
+      moved += 1;
+    }
+    if (moved) setToast("Moved " + moved + (moved === 1 ? " overdue task" : " overdue tasks") + " to tomorrow");
+  }
   // The board lists dated tasks: open ones in To do or Doing, and those finished in the last two weeks.
   const boardCards = useMemo<Record<BoardColumn, Row[]>>(() => {
     const doing = new Set(journal.current.filter((item) => item.doing && !item.archived).map((item) => item.id));
     const since = moveDay(today, -14);
+    const latest = (row: Row): Row => ({ ...row, steps: journal.current.find((item) => item.id === row.id)?.steps });
     return {
-      todo: openTasks.filter((row) => !doing.has(row.id)),
-      doing: openTasks.filter((row) => doing.has(row.id)),
-      done: closedTasks.filter((row) => row.status === "Done" && row.day >= since),
+      todo: openTasks.filter((row) => !doing.has(row.id)).map(latest),
+      doing: openTasks.filter((row) => doing.has(row.id)).map(latest),
+      done: closedTasks.filter((row) => row.status === "Done" && row.day >= since).map(latest),
     };
   }, [journal, openTasks, closedTasks, today]);
   // Puts tasks without a time (and your Inbox) into the free gaps of the chosen day.
@@ -1014,6 +1052,12 @@ export default function App() {
     setFocusToday((total) => total + minutes);
     setToast("Focus session done" + (label ? " · " + label : "") + " · " + minutes + " min");
   }, []);
+  async function toggleStep(row: Row, index: number) {
+    const plan = journal.current.find((item) => item.id === row.id);
+    if (busy || !plan?.steps?.[index]) return;
+    const steps = plan.steps.map((step, i) => (i === index ? { ...step, done: !step.done } : step));
+    await save([planChange({ ...plan, steps })]);
+  }
   async function moveCard(row: Row, to: BoardColumn) {
     if (busy) return;
     const plan = journal.current.find((item) => item.id === row.id);
@@ -1965,6 +2009,45 @@ export default function App() {
                 onAdjust={(row, delta) => void adjustCounter(row, delta)}
               />
             )}
+            {planner && (
+              <section className="suggest-bar" aria-label="This week and suggestions">
+                <div className="week-ring">
+                  <ProgressRing
+                    percent={planner.week.total ? (planner.week.done * 100) / planner.week.total : 0}
+                    label={"This week " + planner.week.done + " of " + planner.week.total + " check-ins done"}
+                  />
+                  <div>
+                    <b>This week</b>
+                    <small>{planner.week.done} of {planner.week.total} check-ins</small>
+                  </div>
+                </div>
+                <div className="suggestions">
+                  {overdueTasks.length > 0 && (
+                    <button type="button" className="secondary" disabled={busy} onClick={() => void moveOverdue()}>
+                      Move {overdueTasks.length} overdue {overdueTasks.length === 1 ? "task" : "tasks"} to tomorrow
+                    </button>
+                  )}
+                  {day >= today && (inbox.length > 0 || journal.checkIns(day).some((row) => isTask(row) && !row.time && row.status === "Pending")) && (
+                    <button type="button" className="secondary" disabled={busy} onClick={() => { setView("Calendar"); startPlanDay(); }}>
+                      Plan my day
+                    </button>
+                  )}
+                  {planner.atRisk && (
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => {
+                        const risk = planner.atRisk!;
+                        setDay(today);
+                        setCalendarOpen(`${risk.id}|${today}|`);
+                      }}
+                    >
+                      Keep your {planner.atRisk.current}-day streak: {planner.atRisk.title}
+                    </button>
+                  )}
+                </div>
+              </section>
+            )}
             <FocusTimer request={focusRequest} onFinish={finishFocus} />
             {focusToday > 0 && <small className="focus-total">Focused today: {focusToday} min</small>}
             <div className="planner-summary" aria-label="Daily progress">
@@ -2100,6 +2183,7 @@ export default function App() {
                     today={today}
                     busy={busy}
                     onMove={(row, to) => void moveCard(row, to)}
+                    onToggleStep={(row, index) => void toggleStep(row, index)}
                     onOpen={(row) => setCalendarOpen(`${row.id}|${row.day}|${row.slot}`)}
                   />
                 ) : view === "Journal" ? (
