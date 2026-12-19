@@ -171,7 +171,7 @@ body > header {
   .grove-progress-track { display: none; }
 }
 /* One scroll region keeps the dates, any-time row, and hour columns aligned. */
-.grove-main .calendar { border-radius: 13px; }
+.grove-main .calendar { border-radius: 13px; isolation: isolate; }
 .grove-main .cal-scroll {
   overflow: auto;
   overscroll-behavior: auto;
