@@ -75,6 +75,7 @@ async function restoreBackup(user: string, events: unknown) {
           (value.duration !== undefined && !validDuration(value.duration)) ||
           (value.journal !== undefined && typeof value.journal !== "boolean") ||
           (value.track !== undefined && typeof value.track !== "boolean") ||
+          (value.doing !== undefined && typeof value.doing !== "boolean") ||
           (value.goal && (!validQuantity(value.goal.target) || !validUnit(value.goal.unit) || !goalPeriods.includes(value.goal.period))) ||
           (value.repeat === "Every N days" && (!Number.isInteger(value.dayInterval) || value.dayInterval < 2 || value.dayInterval > 365)) ||
           (value.repeat === "Custom days" && (!Array.isArray(value.weekdays) || !value.weekdays.length ||
@@ -276,7 +277,8 @@ export async function POST(req: Request) {
         (h.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(h.time)) ||
         (h.duration !== undefined && !validDuration(h.duration)) ||
         (h.journal !== undefined && typeof h.journal !== "boolean") ||
-        (h.track !== undefined && typeof h.track !== "boolean")
+        (h.track !== undefined && typeof h.track !== "boolean") ||
+        (h.doing !== undefined && typeof h.doing !== "boolean")
       )
         return reply({ error: "Check the habit details." }, 400);
       const last = await env
@@ -306,6 +308,7 @@ export async function POST(req: Request) {
         ...(h.duration ? { duration: h.duration } : {}),
         ...(typeof h.journal === "boolean" ? { journal: h.journal } : {}),
         ...(h.track === false ? { track: false } : {}),
+        ...(h.doing === true && isTask(h) ? { doing: true } : {}),
         ...(h.repeat === "Custom days" ? { weekdays: [...new Set(h.weekdays as number[])] } : {}),
         ...(h.repeat === "Every N days" ? { dayInterval: h.dayInterval } : {}),
         ...(h.goal ? { goal: { target: h.goal.target, unit: h.goal.unit, period: h.goal.period } } : {}),
