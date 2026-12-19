@@ -2182,7 +2182,7 @@ export default function App() {
                 : area === "All" || area === "Wellbeing")}
               stepHabit={stepHabit}
               healthSaved={healthSaved}
-              onHealthRead={(changes) => void save(changes)}
+              onHealthRead={(changes) => save(changes)}
               onSetStepGoal={stepHabit && (() =>
                 edit({ ...stepHabit, goal: { target: DAILY_STEP_TARGET, unit: "steps", period: "Day" } }))}
             />
