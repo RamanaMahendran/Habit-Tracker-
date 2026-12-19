@@ -1548,9 +1548,7 @@ export default function App() {
             ))}
           </section>
         )}
-        <div
-          className={"page-head" + (tab === "Planner" ? " planner-head" : "")}
-        >
+        {tab !== "Planner" && <div className="page-head">
           <div>
             {tab !== "Goal Map" && <div className="eyebrow">
               <span className="date-line" />
@@ -1588,7 +1586,7 @@ export default function App() {
             {tab === "Analytics" ? <Download size={17} /> : <Plus size={18} />}{" "}
             {tab === "Analytics" ? "Export Excel" : "Add habit or task"}
           </button>}
-        </div>
+        </div>}
         {error && (
           <div className="error" role="alert">
             {error}{" "}
@@ -1605,6 +1603,17 @@ export default function App() {
                 <a className="quick-inbox" href="#habit-schedule" onClick={() => setView("Inbox")}>
                   <Inbox size={15} aria-hidden="true" /> Inbox ({inbox.length})
                 </a>
+                <button
+                  type="button"
+                  className="primary small quick-new"
+                  disabled={busy}
+                  onClick={() => newDraft(
+                    view === "Inbox" ? { repeat: "Once", start: "" } :
+                    view === "Tasks" ? { repeat: "Once" } : undefined,
+                  )}
+                >
+                  <Plus size={16} aria-hidden="true" /> Add habit or task
+                </button>
               </div>
               <div className="quick-add-controls">
                 <input
@@ -1683,8 +1692,12 @@ export default function App() {
                   <div>
                     {iconTitle(CalendarDays, "Schedule")}
                     <h2>
-                      <span className="desktop-label">My planner</span>
-                      <span className="phone-label">Planner</span>
+                      <span className="desktop-label">
+                        {displayDay(day, { weekday: "long", day: "numeric", month: "long" })}
+                      </span>
+                      <span className="phone-label">
+                        {displayDay(day, { weekday: "short", day: "numeric", month: "short" })}
+                      </span>
                     </h2>
                   </div>
                   {(view === "Scheduled" || view === "Calendar") && weekControls}

@@ -37,6 +37,7 @@ export function GoalMap({ goals, counts, plans, today, busy, onSave, onCreate }:
           <button type="button" aria-pressed={layout === "circle"} onClick={() => setLayout("circle")}><Circle size={15} aria-hidden="true" /> Circle</button>
         </div>
       </div>
+      <div className="goal-map-body" data-layout={layout}>
       <div className={layout === "circle" ? "goal-map-circle" : "goal-map-cards"}>
         {layout === "circle" && (
           <div className="goal-map-center" aria-hidden="true"><Sprout size={25} />{goalMapYear}</div>
@@ -52,8 +53,13 @@ export function GoalMap({ goals, counts, plans, today, busy, onSave, onCreate }:
               onClick={() => { setSelected(area); setVisionDraft(null); setLinkId(""); }}>
               <Icon size={17} aria-hidden="true" />
               <span><strong>{area}</strong>
-                {layout === "cards" && <small>{summary?.vision || "Set a goal"}</small>}
-                {totalScheduled > 0 && <small>{totalDone}/{totalScheduled} done</small>}
+                <small>{summary?.vision || "Set a goal"}</small>
+                {(summary?.actions.size ?? 0) > 0 && (
+                  <small>
+                    {summary!.actions.size} {summary!.actions.size === 1 ? "activity" : "activities"}
+                    {totalScheduled > 0 && ` · ${totalDone}/${totalScheduled} done`}
+                  </small>
+                )}
               </span>
             </button>
           );
@@ -116,6 +122,7 @@ export function GoalMap({ goals, counts, plans, today, busy, onSave, onCreate }:
           )}
         </section>
       )}
+      </div>
     </div>
   );
 }
