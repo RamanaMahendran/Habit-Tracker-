@@ -1,18 +1,22 @@
 "use client";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, SkipForward } from "lucide-react";
-import { displayDay, displayTime, indiaTime, isOverdue, isTask, type Row } from "@/lib/habits";
+import { DEFAULT_DURATION, displayDay, displayTime, indiaTime, isOverdue, isTask, type Row } from "@/lib/habits";
 import { minutes } from "@/lib/interval";
 
 // A business-calendar style schedule: hours down the side, one column per day,
 // and every habit or task check-in as a block at its time. Habits have no
 // length, so each block covers half an hour; blocks that overlap sit side by side.
 const SLOT = 30;
+const STEP = 15;
+const lengthOf = (row: Row) => row.duration ?? DEFAULT_DURATION;
+const clock = (total: number) =>
+  String(Math.floor(total / 60) % 24).padStart(2, "0") + ":" + String(total % 60).padStart(2, "0");
 const hourLabel = (hour: number) =>
   hour % 24 === 0 ? "12 AM" : `${hour % 12 || 12} ${hour % 24 < 12 ? "AM" : "PM"}`;
 const rowKey = (row: Row) => `${row.id}|${row.day}|${row.slot}`;
 
-type Placed = { row: Row; start: number; column: number; columns: number };
+type Placed = { row: Row; start: number; length: number; column: number; columns: number };
 
 function place(rows: Row[]): Placed[] {
   const timed = rows
@@ -28,13 +32,14 @@ function place(rows: Row[]): Placed[] {
   };
   for (const { row, start } of timed) {
     if (start >= clusterEnd) close();
-    const busy = new Set(cluster.filter((item) => item.start + SLOT > start).map((item) => item.column));
+    const busy = new Set(cluster.filter((item) => item.start + item.length > start).map((item) => item.column));
     let column = 0;
     while (busy.has(column)) column++;
-    const item = { row, start, column, columns: 1 };
+    const length = lengthOf(row);
+    const item = { row, start, length, column, columns: 1 };
     cluster.push(item);
     placed.push(item);
-    clusterEnd = Math.max(clusterEnd, start + SLOT);
+    clusterEnd = Math.max(clusterEnd, start + length);
   }
   close();
   return placed;
@@ -65,6 +70,8 @@ export function CalendarView({
   onCreate,
   canMove,
   onMove,
+  canResize,
+  onResize,
 }: {
   days: string[];
   rowsFor: (day: string) => Row[];
@@ -77,6 +84,9 @@ export function CalendarView({
   /** Which check-ins can be dragged to another time or day. */
   canMove?: (row: Row) => boolean;
   onMove?: (row: Row, day: string, time: string) => void;
+  /** Which check-ins can be stretched by dragging their bottom edge. */
+  canResize?: (row: Row) => boolean;
+  onResize?: (row: Row, minutes: number) => void;
 }) {
   const columns = useMemo(
     () => days.map((day) => {
@@ -89,12 +99,14 @@ export function CalendarView({
   // Show 6 AM to 11 PM, widened to fit anything earlier or later.
   const times = columns.flatMap((column) => column.timed.map((item) => item.start));
   const first = Math.min(6, ...times.map((t) => Math.floor(t / 60)));
-  const last = Math.max(23, ...times.map((t) => Math.ceil((t + SLOT) / 60)));
+  const last = Math.max(23, ...columns.flatMap((column) => column.timed.map((item) => Math.ceil((item.start + item.length) / 60))));
   const hours = Array.from({ length: last - first }, (_, i) => first + i);
   const nowMinutes = minutes(indiaTime(now));
   const showsToday = days.includes(today);
   const scroller = useRef<HTMLDivElement>(null);
   const dragging = useRef<Row | null>(null);
+  // The block being stretched, so it follows the pointer before the change is saved.
+  const [resizing, setResizing] = useState<{ key: string; length: number } | null>(null);
   // Turns a pointer position in a day column into the half hour it falls in.
   const slotAt = (column: HTMLElement, clientY: number) => {
     const rect = column.getBoundingClientRect();
@@ -209,8 +221,11 @@ export function CalendarView({
                   aria-label={"Now, " + displayTime(indiaTime(now))}
                 />
               )}
-              {timed.map(({ row, start, column, columns: count }) => {
+              {timed.map(({ row, start, length: saved, column, columns: count }) => {
                 const state = calendarState(row, now, today);
+                const key = rowKey(row);
+                const length = resizing?.key === key ? resizing.length : saved;
+                const resizable = !!onResize && !!canResize?.(row);
                 return (
                   <button
                     key={rowKey(row)}
@@ -219,7 +234,7 @@ export function CalendarView({
                     data-state={state}
                     style={{
                       top: `calc(${(start - first * 60) / 60} * var(--hour))`,
-                      height: `calc(${SLOT / 60} * var(--hour) - 2px)`,
+                      height: `calc(${length / 60} * var(--hour) - 2px)`,
                       left: `calc(${(column * 100) / count}% + 2px)`,
                       width: `calc(${100 / count}% - 4px)`,
                     }}
@@ -232,7 +247,7 @@ export function CalendarView({
                     }}
                     onDragEnd={() => { dragging.current = null; }}
                     onClick={() => onOpen(row)}
-                    aria-label={`${displayTime(row.time)}, ${row.title}${isTask(row) ? ", task" : ""}, ${calendarStateLabel[state]}`}
+                    aria-label={`${displayTime(row.time)} to ${displayTime(clock(start + length))}, ${row.title}${isTask(row) ? ", task" : ""}, ${calendarStateLabel[state]}`}
                   >
                     <span className="cal-event-title">
                       {state === "done" && <Check size={12} aria-hidden="true" />}
@@ -240,7 +255,40 @@ export function CalendarView({
                       {row.title}
                     </span>
                     {!week && (
-                      <small>{displayTime(row.time)}{isTask(row) ? " · Task" : ""}</small>
+                      <small>{displayTime(row.time)} – {displayTime(clock(start + length))}{isTask(row) ? " · Task" : ""}</small>
+                    )}
+                    {resizable && (
+                      <span
+                        className="cal-resize"
+                        role="separator"
+                        aria-label={`Drag to change the length of ${row.title}`}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={(event) => event.stopPropagation()}
+                        onPointerDown={(event) => {
+                          // The mousedown that follows is cancelled above, so the block's own drag-to-move never starts.
+                          event.stopPropagation();
+                          const handle = event.currentTarget;
+                          handle.setPointerCapture(event.pointerId);
+                          const column = handle.closest<HTMLElement>(".cal-col")!;
+                          const hourPx = column.getBoundingClientRect().height / hours.length;
+                          const startY = event.clientY;
+                          const grow = (clientY: number) =>
+                            Math.min(720, Math.max(STEP, Math.round((saved + ((clientY - startY) / hourPx) * 60) / STEP) * STEP));
+                          setResizing({ key, length: saved });
+                          const move = (e: PointerEvent) => setResizing({ key, length: grow(e.clientY) });
+                          const finish = (e: PointerEvent) => {
+                            handle.removeEventListener("pointermove", move);
+                            handle.removeEventListener("pointerup", finish);
+                            handle.removeEventListener("pointercancel", finish);
+                            setResizing(null);
+                            const next = grow(e.clientY);
+                            if (e.type === "pointerup" && next !== saved) onResize?.(row, next);
+                          };
+                          handle.addEventListener("pointermove", move);
+                          handle.addEventListener("pointerup", finish);
+                          handle.addEventListener("pointercancel", finish);
+                        }}
+                      />
                     )}
                   </button>
                 );

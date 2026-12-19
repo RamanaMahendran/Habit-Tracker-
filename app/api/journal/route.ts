@@ -20,6 +20,7 @@ import {
   planNoteLimit,
   isTask,
   isInboxTask,
+  validDuration,
 } from "@/lib/habits";
 export const dynamic = "force-dynamic";
 const reply = (x: unknown, status = 200) =>
@@ -69,6 +70,7 @@ async function restoreBackup(user: string, events: unknown) {
           !frequencies.includes(value.repeat) || !categories.includes(value.category) ||
           typeof value.time !== "string" || (value.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.time)) ||
           (value.inDay && !slotTimes(value.time, value.inDay).length) ||
+          (value.duration !== undefined && !validDuration(value.duration)) ||
           (value.goal && (!validQuantity(value.goal.target) || !validUnit(value.goal.unit) || !goalPeriods.includes(value.goal.period))) ||
           (value.repeat === "Every N days" && (!Number.isInteger(value.dayInterval) || value.dayInterval < 2 || value.dayInterval > 365)) ||
           (value.repeat === "Custom days" && (!Array.isArray(value.weekdays) || !value.weekdays.length ||
@@ -265,7 +267,8 @@ export async function POST(req: Request) {
         (h.goal !== undefined && (!h.goal || !validQuantity(h.goal.target) ||
           !validUnit(h.goal.unit) || !goalPeriods.includes(h.goal.period))) ||
         typeof h.time !== "string" ||
-        (h.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(h.time))
+        (h.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(h.time)) ||
+        (h.duration !== undefined && !validDuration(h.duration))
       )
         return reply({ error: "Check the habit details." }, 400);
       const last = await env
@@ -286,6 +289,7 @@ export async function POST(req: Request) {
         start: h.start,
         time: h.time,
         repeat: h.repeat,
+        ...(h.duration ? { duration: h.duration } : {}),
         ...(h.repeat === "Custom days" ? { weekdays: [...new Set(h.weekdays as number[])] } : {}),
         ...(h.repeat === "Every N days" ? { dayInterval: h.dayInterval } : {}),
         ...(h.goal ? { goal: { target: h.goal.target, unit: h.goal.unit, period: h.goal.period } } : {}),
