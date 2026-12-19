@@ -104,16 +104,75 @@ export function CalendarView({
   const nowMinutes = minutes(indiaTime(now));
   const showsToday = days.includes(today);
   const scroller = useRef<HTMLDivElement>(null);
-  const dragging = useRef<Row | null>(null);
+  // The block being moved, shown as a ghost at the spot where it would land.
+  const [drag, setDrag] = useState<{ key: string; row: Row; day: string; start: number; length: number } | null>(null);
+  const suppressClick = useRef(false);
   // The block being stretched, so it follows the pointer before the change is saved.
   const [resizing, setResizing] = useState<{ key: string; length: number } | null>(null);
-  // Turns a pointer position in a day column into the half hour it falls in.
+  // Turns a pointer position in a day column into the quarter hour it falls in.
   const slotAt = (column: HTMLElement, clientY: number) => {
     const rect = column.getBoundingClientRect();
-    const slots = hours.length * (60 / SLOT);
+    const slots = hours.length * (60 / STEP);
     const index = Math.min(slots - 1, Math.max(0, Math.floor(((clientY - rect.top) / rect.height) * slots)));
-    const at = first * 60 + index * SLOT;
-    return String(Math.floor(at / 60)).padStart(2, "0") + ":" + String(at % 60).padStart(2, "0");
+    return clock(first * 60 + index * STEP);
+  };
+  // Moves a block with a mouse, pen or finger. A mouse starts after a few pixels of
+  // movement, a finger after a short hold so the page can still be scrolled.
+  const startMove = (event: React.PointerEvent<HTMLElement>, row: Row, day: string, start: number, length: number) => {
+    if (event.button !== 0 || !onMove || !canMove?.(row)) return;
+    if ((event.target as HTMLElement).closest(".cal-resize")) return;
+    const key = rowKey(row);
+    const touch = event.pointerType === "touch";
+    const origin = { x: event.clientX, y: event.clientY };
+    const column = event.currentTarget.closest<HTMLElement>(".cal-col")!;
+    const hourPx = column.getBoundingClientRect().height / hours.length;
+    const grab = event.clientY - event.currentTarget.getBoundingClientRect().top;
+    let active = false;
+    let target = { day, start };
+    const track = (x: number, y: number) => {
+      const under = document.elementFromPoint(x, y)?.closest<HTMLElement>(".cal-col[data-day]");
+      const col = under ?? column;
+      const rect = col.getBoundingClientRect();
+      const raw = first * 60 + ((y - grab - rect.top) / hourPx) * 60;
+      const snapped = Math.round(raw / STEP) * STEP;
+      target = {
+        day: under?.dataset.day ?? target.day,
+        start: Math.min(last * 60 - length, Math.max(first * 60, snapped)),
+      };
+      setDrag({ key, row, day: target.day, start: target.start, length });
+    };
+    const timer = touch ? setTimeout(() => { active = true; track(origin.x, origin.y); }, 350) : undefined;
+    const block = (e: Event) => { if (active) e.preventDefault(); };
+    const move = (e: PointerEvent) => {
+      if (!active) {
+        if (Math.hypot(e.clientX - origin.x, e.clientY - origin.y) < 6) return;
+        if (touch) return stop(false);
+        active = true;
+      }
+      track(e.clientX, e.clientY);
+    };
+    const up = () => stop(true);
+    const stop = (drop: boolean) => {
+      clearTimeout(timer);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("touchmove", block);
+      window.removeEventListener("contextmenu", block);
+      const moved = drop && active;
+      setDrag(null);
+      if (moved) {
+        suppressClick.current = true;
+        setTimeout(() => { suppressClick.current = false; }, 60);
+        if (target.day !== day || target.start !== start) onMove(row, target.day, clock(target.start));
+      }
+    };
+    const cancel = () => stop(false);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("touchmove", block, { passive: false });
+    window.addEventListener("contextmenu", block);
   };
   const scrolledFor = useRef("");
 
@@ -199,20 +258,29 @@ export function CalendarView({
               key={day}
               className="cal-col"
               data-today={day === today || undefined}
+              data-day={day}
               data-creatable={onCreate ? true : undefined}
               onClick={(event) => {
-                if (!onCreate || (event.target as HTMLElement).closest(".cal-event")) return;
+                if (!onCreate || suppressClick.current || (event.target as HTMLElement).closest(".cal-event")) return;
                 onCreate(day, slotAt(event.currentTarget, event.clientY));
               }}
-              onDragOver={(event) => { if (dragging.current) event.preventDefault(); }}
-              onDrop={(event) => {
-                const row = dragging.current;
-                dragging.current = null;
-                if (!row || !onMove) return;
-                event.preventDefault();
-                onMove(row, day, slotAt(event.currentTarget, event.clientY));
-              }}
             >
+              {drag && drag.day === day && (
+                <div
+                  className="cal-event cal-ghost"
+                  data-category={drag.row.category}
+                  aria-hidden="true"
+                  style={{
+                    top: `calc(${(drag.start - first * 60) / 60} * var(--hour))`,
+                    height: `calc(${drag.length / 60} * var(--hour) - 2px)`,
+                    left: "2px",
+                    width: "calc(100% - 4px)",
+                  }}
+                >
+                  <span className="cal-event-title">{drag.row.title}</span>
+                  <small>{displayTime(clock(drag.start))} – {displayTime(clock(drag.start + drag.length))}</small>
+                </div>
+              )}
               {hours.map((hour) => <span className="cal-hour" key={hour} aria-hidden="true" />)}
               {day === today && nowMinutes >= first * 60 && nowMinutes <= last * 60 && (
                 <span
@@ -238,15 +306,12 @@ export function CalendarView({
                       left: `calc(${(column * 100) / count}% + 2px)`,
                       width: `calc(${100 / count}% - 4px)`,
                     }}
-                    draggable={canMove?.(row) || undefined}
                     data-movable={canMove?.(row) || undefined}
-                    onDragStart={(event) => {
-                      dragging.current = row;
-                      event.dataTransfer.effectAllowed = "move";
-                      event.dataTransfer.setData("text/plain", row.title);
+                    data-dragging={drag?.key === key || undefined}
+                    onPointerDown={(event) => startMove(event, row, day, start, saved)}
+                    onClick={() => {
+                      if (!suppressClick.current) onOpen(row);
                     }}
-                    onDragEnd={() => { dragging.current = null; }}
-                    onClick={() => onOpen(row)}
                     aria-label={`${displayTime(row.time)} to ${displayTime(clock(start + length))}, ${row.title}${isTask(row) ? ", task" : ""}, ${calendarStateLabel[state]}`}
                   >
                     <span className="cal-event-title">

@@ -3657,3 +3657,26 @@ button.cal-day-name[aria-current="date"]:hover strong {
     align-items: start;
   }
 }
+
+/* Moving a block: a ghost shows where it will land. */
+.cal-event[data-movable] {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.cal-event[data-dragging] {
+  opacity: 0.35;
+}
+.cal-ghost {
+  z-index: 5;
+  pointer-events: none;
+  border-left-style: dashed;
+  box-shadow: 0 0 0 2px var(--tone), 0 8px 18px #20356533;
+}
+.cal-move {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin: 10px 0;
+}
