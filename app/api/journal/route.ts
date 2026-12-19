@@ -284,6 +284,12 @@ export async function POST(req: Request) {
       const previous = last ? JSON.parse(last.payload) as Habit : undefined;
       const movedTask = !h.archived && isTask(h) && previous && isTask(previous) && previous.start !== h.start;
       day = (!previous || movedTask) && h.start && h.start < today ? h.start : today;
+      if (e.applyFrom !== undefined) {
+        if (!date(e.applyFrom) || e.applyFrom < today || e.applyFrom > moveDay(today, 366) ||
+            !previous || movedTask || isTask(h) || h.archived)
+          return reply({ error: "Choose today or a later day for this change." }, 400);
+        day = e.applyFrom;
+      }
       data = {
         id: e.habit,
         title: h.title.trim(),
@@ -329,7 +335,7 @@ export async function POST(req: Request) {
         return reply({ error: "Invalid check-in." }, 400);
       const plan = await env
         .DB!.prepare(
-          "SELECT seq,payload FROM habit_journal WHERE owner=? AND habit=? AND kind='plan' AND day<=? ORDER BY seq DESC LIMIT 1",
+          "SELECT seq,payload FROM habit_journal WHERE owner=? AND habit=? AND kind='plan' AND day<=? ORDER BY day DESC, seq DESC LIMIT 1",
         )
         .bind(user, e.habit, day)
         .first<{ seq: number; payload: string }>();

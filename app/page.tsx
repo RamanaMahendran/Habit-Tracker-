@@ -752,7 +752,7 @@ export default function App() {
     [view, setView] = useState<PlannerView>("Calendar"),
     [calendarMode, setCalendarMode] = useState<CalendarMode>("Day"),
     [skipAsk, setSkipAsk] = useState(false),
-    [habitMove, setHabitMove] = useState<{ row: Row; time: string } | null>(null),
+    [habitScope, setHabitScope] = useState<{ row: Row; patch: Partial<Habit>; text: string } | null>(null),
     [logAsk, setLogAsk] = useState<Row | null>(null),
     [logLearned, setLogLearned] = useState(""),
     [logNext, setLogNext] = useState(""),
@@ -1023,13 +1023,14 @@ export default function App() {
     setReviewingQuickAdd(false);
     setDraft({ ...h });
   };
-  function planChange(h: Habit): Change {
+  function planChange(h: Habit, from?: string): Change {
     return {
       uid: crypto.randomUUID(),
       habit: h.id,
       kind: "plan",
       day: today,
       payload: { ...h, ...classification(h) },
+      ...(from && from > today ? { applyFrom: from } : {}),
     };
   }
   function goalMapChange(change: GoalMapChange, planId?: string): Change {
@@ -1609,7 +1610,7 @@ export default function App() {
   );
   // Moves a block. A one-time task can go to another day or time. A habit repeats, so it
   // only changes its time, from the day it is moved on.
-  async function moveBlock(row: Row, newDay: string, newTime: string, confirmed = false) {
+  async function moveBlock(row: Row, newDay: string, newTime: string) {
     const plan = journal.current.find((item) => item.id === row.id);
     if (!plan || busy) return;
     if (isTask(plan)) {
@@ -1627,20 +1628,31 @@ export default function App() {
       return;
     }
     if (plan.time === newTime) return;
-    if (!confirmed) {
-      setHabitMove({ row, time: newTime });
-      return;
-    }
-    if (await save([planChange({ ...plan, time: newTime })])) {
-      setHabitMove(null);
-      setToast(row.title + " is now at " + displayTime(newTime) + " from today on");
+    setHabitScope({ row, patch: { time: newTime }, text: "Move to " + displayTime(newTime) });
+  }
+  // A repeating habit changes on this day only, or on this day and every day after it.
+  async function applyHabitScope(scope: "day" | "following") {
+    const ask = habitScope;
+    if (!ask || busy) return;
+    const plan = journal.current.find((item) => item.id === ask.row.id);
+    if (!plan) return;
+    const day = ask.row.day,
+      changed = planChange({ ...plan, ...ask.patch }, day),
+      changes = scope === "following" ? [changed] : [changed, planChange(plan, moveDay(day, 1))];
+    if (await save(changes)) {
+      setHabitScope(null);
+      setToast(ask.row.title + " · " + ask.text.toLowerCase() + (scope === "day" ? " · this day only" : " · this and following days"));
     }
   }
   // Stretches or shortens a block by dragging its bottom edge. A habit keeps its new
   // length from today on, so earlier days are unchanged.
   async function resizeBlock(row: Row, duration: number) {
     const plan = journal.current.find((item) => item.id === row.id);
-    if (!plan || busy || (plan.duration ?? DEFAULT_DURATION) === duration) return;
+    if (!plan || busy || (row.duration ?? DEFAULT_DURATION) === duration) return;
+    if (!isTask(plan)) {
+      setHabitScope({ row, patch: { duration }, text: "Length " + durationLabel(duration) });
+      return;
+    }
     if (await save([planChange({ ...plan, duration })]))
       setToast(row.title + " · " + durationLabel(duration));
   }
@@ -2594,7 +2606,7 @@ export default function App() {
                 const data = new FormData(event.currentTarget);
                 const row = calendarRow;
                 setCalendarOpen(null);
-                void moveBlock(row, isTask(row) ? String(data.get("date")) : row.day, String(data.get("time")), true);
+                void moveBlock(row, isTask(row) ? String(data.get("date")) : row.day, String(data.get("time")));
               }}
             >
               {isTask(calendarRow) && (
@@ -2604,7 +2616,7 @@ export default function App() {
                 </label>
               )}
               <label>
-                {isTask(calendarRow) ? "Time" : "Time, from today on"}
+                {isTask(calendarRow) ? "Time" : "Time"}
                 <input type="time" name="time" required defaultValue={calendarRow.time} />
               </label>
               <button className="secondary" disabled={busy}>Move</button>
@@ -2749,18 +2761,20 @@ export default function App() {
           </form>
         </Modal>
       )}
-      {habitMove && (
-        <Modal title={habitMove.row.title} close={() => setHabitMove(null)}>
+      {habitScope && (
+        <Modal title={habitScope.row.title} close={() => setHabitScope(null)}>
           <p>
-            Change the time to {displayTime(habitMove.time)}? A habit repeats, so every day from today uses the new time.
-            Earlier days stay as they were.
+            {habitScope.text} for {displayDay(habitScope.row.day, { weekday: "short", day: "numeric", month: "short" })} only,
+            or for this day and every day after it? Earlier days stay as they were.
           </p>
           <div className="row">
-            <button type="button" className="primary" disabled={busy}
-              onClick={() => void moveBlock(habitMove.row, habitMove.row.day, habitMove.time, true)}>
-              Change time
+            <button type="button" className="primary" disabled={busy} onClick={() => void applyHabitScope("day")}>
+              Only this day
             </button>
-            <button type="button" className="secondary" onClick={() => setHabitMove(null)}>Cancel</button>
+            <button type="button" className="secondary" disabled={busy} onClick={() => void applyHabitScope("following")}>
+              This and following days
+            </button>
+            <button type="button" className="secondary" onClick={() => setHabitScope(null)}>Cancel</button>
           </div>
         </Modal>
       )}
@@ -2920,7 +2934,7 @@ export default function App() {
               e.preventDefault();
               if (proposals.some((h) => !validHabitDetails(h)))
                 return;
-              if (await save(proposals.map(planChange))) {
+              if (await save(proposals.map((proposal) => planChange(proposal)))) {
                 setProposals([]);
                 setPrompt("");
                 finishReview();
