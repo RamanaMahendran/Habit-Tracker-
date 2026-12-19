@@ -118,6 +118,7 @@ import { isMinuteUnit, isWalkingHabit } from "@/components/walking-performance";
 import { DAILY_STEP_TARGET, isStepUnit } from "@/lib/steps";
 import { savedHealth } from "@/lib/health-log";
 import { RatingChart } from "@/components/rating-chart";
+import { BoardView, type BoardColumn } from "@/components/board-view";
 import { habitStreaks, weekTotals } from "@/lib/streaks";
 
 const tabs: { name: string; icon: LucideIcon }[] = [
@@ -127,7 +128,7 @@ const tabs: { name: string; icon: LucideIcon }[] = [
 ];
 type CalendarMode = "Day" | "Week" | "Month" | "Agenda";
 const calendarModes: CalendarMode[] = ["Day", "Week", "Month", "Agenda"];
-const plannerViews = ["Calendar", "Scheduled", "All habits", "Tasks", "Inbox", "Journal"] as const;
+const plannerViews = ["Calendar", "Board", "Scheduled", "All habits", "Tasks", "Inbox", "Journal"] as const;
 type PlannerView = (typeof plannerViews)[number];
 const icons: Record<string, typeof Leaf> = {
   Health: HeartPulse,
@@ -948,6 +949,28 @@ export default function App() {
     [journal],
   );
   // A reminder-only item (Track off) leaves the calendar once it is done.
+  // The board lists dated tasks: open ones in To do or Doing, and those finished in the last two weeks.
+  const boardCards = useMemo<Record<BoardColumn, Row[]>>(() => {
+    const doing = new Set(journal.current.filter((item) => item.doing && !item.archived).map((item) => item.id));
+    const since = moveDay(today, -14);
+    return {
+      todo: openTasks.filter((row) => !doing.has(row.id)),
+      doing: openTasks.filter((row) => doing.has(row.id)),
+      done: closedTasks.filter((row) => row.status === "Done" && row.day >= since),
+    };
+  }, [journal, openTasks, closedTasks, today]);
+  async function moveCard(row: Row, to: BoardColumn) {
+    if (busy) return;
+    const plan = journal.current.find((item) => item.id === row.id);
+    if (!plan) return;
+    if (to === "done") {
+      if (row.status !== "Done") await mark(row, "Done");
+      return;
+    }
+    if (row.status === "Done" && !(await mark(row, "Pending"))) return;
+    if (Boolean(plan.doing) === (to === "doing")) return;
+    await save([planChange({ ...plan, doing: to === "doing" ? true : undefined })]);
+  }
   const calendarRows = useCallback(
     (date: string) => journal.checkIns(date).filter((row) => isTracked(row) || row.status !== "Done"),
     [journal],
@@ -1993,6 +2016,14 @@ export default function App() {
                       <p className="empty">Nothing planned yet. Use <b>Add habit or task</b> to fill your calendar.</p>
                     )}
                   </>
+                ) : view === "Board" ? (
+                  <BoardView
+                    cards={boardCards}
+                    today={today}
+                    busy={busy}
+                    onMove={(row, to) => void moveCard(row, to)}
+                    onOpen={(row) => setCalendarOpen(`${row.id}|${row.day}|${row.slot}`)}
+                  />
                 ) : view === "Journal" ? (
                   journalTopics.length ? (
                     <div className="journal-projects">

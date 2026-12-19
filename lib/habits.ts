@@ -39,6 +39,8 @@ export type Habit = {
   journal?: boolean;
   /** false means remind only: it stays out of Analytics, streaks and goals. Not set means tracked. */
   track?: boolean;
+  /** A one-time task being worked on now, shown in the Doing column of the Board. */
+  doing?: boolean;
 };
 export const isTracked = (item: Pick<Habit, "track">) => item.track !== false;
 export const NEXT_STEP_LIMIT = 300;

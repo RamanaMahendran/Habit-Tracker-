@@ -3785,3 +3785,86 @@ button.cal-day-name[aria-current="date"]:hover strong {
   color: var(--muted);
   margin-left: 4px;
 }
+
+/* Planner: Board view. */
+.board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+@media (max-width: 760px) {
+  .board {
+    grid-template-columns: 1fr;
+  }
+}
+.board-col {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #f6f4ff;
+  min-height: 120px;
+}
+.board-col[data-col="doing"] {
+  background: #fff6e8;
+}
+.board-col[data-col="done"] {
+  background: #eaf7f0;
+}
+.board-col[data-over] {
+  outline: 2px dashed var(--tone, #6a3fc8);
+}
+.board-col h3 {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  font-size: 14px;
+}
+.board-col h3 span {
+  color: var(--muted);
+}
+.board-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.board-card {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--tone);
+  border-radius: 10px;
+  background: #fff;
+  cursor: grab;
+}
+.board-card[data-late] small {
+  color: #b3261e;
+}
+.board-title {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-weight: 700;
+  cursor: pointer;
+}
+.board-tag {
+  justify-self: start;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--tone-soft);
+  color: var(--tone);
+  font-size: 12px;
+}
+.board-moves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.board-moves button {
+  padding: 3px 8px;
+  font-size: 12px;
+}
