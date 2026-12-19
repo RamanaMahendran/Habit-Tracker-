@@ -41,7 +41,21 @@ export type Habit = {
   track?: boolean;
   /** A one-time task being worked on now, shown in the Doing column of the Board. */
   doing?: boolean;
+  /** Small steps of a one-time task. The Board card shows how many are done. */
+  steps?: TaskStep[];
 };
+export type TaskStep = { text: string; done: boolean };
+export const STEP_LIMIT = 10;
+export const STEP_TEXT_LIMIT = 80;
+export const validSteps = (value: unknown): value is TaskStep[] =>
+  Array.isArray(value) && value.length <= STEP_LIMIT && value.every((step) =>
+    step && typeof step === "object" && typeof step.text === "string" && step.text.trim().length > 0 &&
+    step.text.length <= STEP_TEXT_LIMIT && typeof step.done === "boolean");
+// One step per line. A step keeps its done mark when its text stays the same.
+export function stepsFromText(text: string, previous: TaskStep[] = []): TaskStep[] {
+  return text.split("\n").map((line) => line.trim().slice(0, STEP_TEXT_LIMIT)).filter(Boolean).slice(0, STEP_LIMIT)
+    .map((line) => ({ text: line, done: previous.some((step) => step.done && step.text === line) }));
+}
 export const isTracked = (item: Pick<Habit, "track">) => item.track !== false;
 export const NEXT_STEP_LIMIT = 300;
 export const wantsLog = (item: Pick<Habit, "journal" | "category">) =>

@@ -4033,3 +4033,74 @@ button.cal-day-name[aria-current="date"]:hover strong {
   font-weight: 700;
   cursor: pointer;
 }
+
+/* Board cards: steps. */
+.board-steps {
+  display: grid;
+  gap: 4px;
+}
+.board-steps ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.board-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--tone-soft, #ece6ff);
+  overflow: hidden;
+}
+.board-progress i {
+  display: block;
+  height: 100%;
+  background: var(--tone, #6a3fc8);
+}
+.board-steps [data-done] {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+/* Planner: this-week ring and suggestions. */
+.suggest-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(90deg, #f3efff, #effaf4);
+}
+.week-ring {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.week-ring small {
+  display: block;
+  color: var(--muted);
+}
+.suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.progress-ring .ring-track {
+  fill: none;
+  stroke: #e4dff5;
+  stroke-width: 7;
+}
+.progress-ring .ring-value {
+  fill: none;
+  stroke: #1f7a55;
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+.progress-ring text {
+  font-size: 15px;
+  font-weight: 700;
+  fill: #243f31;
+}

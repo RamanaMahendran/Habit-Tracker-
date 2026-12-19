@@ -17,12 +17,14 @@ export function BoardView({
   busy,
   onMove,
   onOpen,
+  onToggleStep,
 }: {
   cards: Record<BoardColumn, Row[]>;
   today: string;
   busy: boolean;
   onMove: (row: Row, to: BoardColumn) => void;
   onOpen: (row: Row) => void;
+  onToggleStep: (row: Row, index: number) => void;
 }) {
   const [over, setOver] = useState<BoardColumn | null>(null);
   const [dragId, setDragId] = useState("");
@@ -68,6 +70,24 @@ export function BoardView({
                   {late && " · Overdue"}
                 </small>
                 <span className="board-tag">{row.category}</span>
+                {row.steps && row.steps.length > 0 && (
+                  <div className="board-steps">
+                    <span className="board-progress" aria-hidden="true">
+                      <i style={{ width: Math.round((row.steps.filter((step) => step.done).length * 100) / row.steps.length) + "%" }} />
+                    </span>
+                    <small>{row.steps.filter((step) => step.done).length} of {row.steps.length} steps</small>
+                    <ul>
+                      {row.steps.map((step, i) => (
+                        <li key={i}>
+                          <label>
+                            <input type="checkbox" checked={step.done} disabled={busy} onChange={() => onToggleStep(row, i)} />{" "}
+                            <span data-done={step.done || undefined}>{step.text}</span>
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 <div className="board-moves">
                   {index > 0 && (
                     <button type="button" className="secondary" disabled={busy} onClick={() => onMove(row, columns[index - 1].key)}>

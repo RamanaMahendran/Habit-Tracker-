@@ -23,6 +23,7 @@ import {
   validDuration,
   NEXT_STEP_LIMIT,
   validRating,
+  validSteps,
 } from "@/lib/habits";
 export const dynamic = "force-dynamic";
 const reply = (x: unknown, status = 200) =>
@@ -76,6 +77,7 @@ async function restoreBackup(user: string, events: unknown) {
           (value.journal !== undefined && typeof value.journal !== "boolean") ||
           (value.track !== undefined && typeof value.track !== "boolean") ||
           (value.doing !== undefined && typeof value.doing !== "boolean") ||
+          (value.steps !== undefined && !validSteps(value.steps)) ||
           (value.goal && (!validQuantity(value.goal.target) || !validUnit(value.goal.unit) || !goalPeriods.includes(value.goal.period))) ||
           (value.repeat === "Every N days" && (!Number.isInteger(value.dayInterval) || value.dayInterval < 2 || value.dayInterval > 365)) ||
           (value.repeat === "Custom days" && (!Array.isArray(value.weekdays) || !value.weekdays.length ||
@@ -278,7 +280,8 @@ export async function POST(req: Request) {
         (h.duration !== undefined && !validDuration(h.duration)) ||
         (h.journal !== undefined && typeof h.journal !== "boolean") ||
         (h.track !== undefined && typeof h.track !== "boolean") ||
-        (h.doing !== undefined && typeof h.doing !== "boolean")
+        (h.doing !== undefined && typeof h.doing !== "boolean") ||
+        (h.steps !== undefined && !validSteps(h.steps))
       )
         return reply({ error: "Check the habit details." }, 400);
       const last = await env
@@ -309,6 +312,7 @@ export async function POST(req: Request) {
         ...(typeof h.journal === "boolean" ? { journal: h.journal } : {}),
         ...(h.track === false ? { track: false } : {}),
         ...(h.doing === true && isTask(h) ? { doing: true } : {}),
+        ...(isTask(h) && h.steps?.length ? { steps: h.steps.map((step: { text: string; done: boolean }) => ({ text: step.text.trim(), done: step.done })) } : {}),
         ...(h.repeat === "Custom days" ? { weekdays: [...new Set(h.weekdays as number[])] } : {}),
         ...(h.repeat === "Every N days" ? { dayInterval: h.dayInterval } : {}),
         ...(h.goal ? { goal: { target: h.goal.target, unit: h.goal.unit, period: h.goal.period } } : {}),
