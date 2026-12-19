@@ -566,3 +566,11 @@ console.log("Today timeline grouping and check-in eligibility checks passed.");
   assert.deepEqual(totals.lastWeek, { done: 0, total: 1 });
   console.log("Streak checks passed.");
 }
+
+{
+  const { isTracked } = await import("../lib/habits");
+  assert.equal(isTracked({}), true);
+  assert.equal(isTracked({ track: true }), true);
+  assert.equal(isTracked({ track: false }), false);
+  console.log("Track flag checks passed.");
+}
