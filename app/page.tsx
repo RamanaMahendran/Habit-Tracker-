@@ -53,6 +53,7 @@ import {
   goalPeriods,
   isTask,
   isInboxTask,
+  isTracked,
   planNoteLimit,
   validQuantity,
   validUnit,
@@ -349,6 +350,14 @@ function Fields({
           onChange={(e) => change({ ...h, journal: e.target.checked })}
         />{" "}
         Ask what I learned and my next step when I mark it done
+      </label>
+      <label className="confirmkey">
+        <input
+          type="checkbox"
+          checked={isTracked(h)}
+          onChange={(e) => change({ ...h, track: e.target.checked ? undefined : false })}
+        />{" "}
+        Track progress (counts in Analytics, streaks and goals). Untick for a reminder only.
       </label>
       {allowInbox && isInboxTask(h) && <small className="inbox-hint">Without a date, this task stays in your Inbox.</small>}
       {!task && (
@@ -802,7 +811,7 @@ export default function App() {
     rows = journal.checkIns(day),
     pendingCheckIns = rows.filter((r) => isOverdue(r, now)),
     recordedCheckIns = rows.filter((r) => r.status !== "Pending"),
-    scheduled = rows.filter((r) => !r.outsideDay),
+    scheduled = rows.filter((r) => !r.outsideDay && isTracked(r)),
     done = scheduled.filter((r) => r.status === "Done").length,
     overdue = pendingCheckIns.length;
   const laterTask = taskActions && !closedTasks.some((row) => row.id === taskActions.id)
@@ -938,12 +947,17 @@ export default function App() {
     },
     [journal],
   );
+  // A reminder-only item (Track off) leaves the calendar once it is done.
+  const calendarRows = useCallback(
+    (date: string) => journal.checkIns(date).filter((row) => isTracked(row) || row.status !== "Done"),
+    [journal],
+  );
   const goalMap = useMemo(() => readGoalMap(events), [events]);
   const goalCounts = useMemo(() => {
     if (tab !== "Goal Map" || today < goalMapStart) return new Map();
     const ids = new Set([...goalMap.values()].flatMap(({ actions }) => [...actions]));
     if (!ids.size) return new Map();
-    return countGoalCheckIns(readRows(goalMapStart, today < goalMapEnd ? today : goalMapEnd), ids, today);
+    return countGoalCheckIns(readRows(goalMapStart, today < goalMapEnd ? today : goalMapEnd).filter(isTracked), ids, today);
   }, [tab, today, goalMap, readRows]);
   // Everything written in the learning log over the last year, newest first, grouped by topic.
   const journalTopics = useMemo(() => {
@@ -958,14 +972,14 @@ export default function App() {
   const periodRows = useMemo(
     () =>
       tab === "Analytics"
-        ? readRows(bounds.start, bounds.end).filter((row) => !row.outsideDay)
+        ? readRows(bounds.start, bounds.end).filter((row) => !row.outsideDay && isTracked(row))
         : [],
     [tab, readRows, bounds.start, bounds.end],
   );
   // Streaks look back 120 days, and the week recap compares this week with last week.
   const streakInfo = useMemo(() => {
     if (tab !== "Analytics") return null;
-    const rows = readRows(moveDay(today, -120), today);
+    const rows = readRows(moveDay(today, -120), today).filter(isTracked);
     return { streaks: habitStreaks(rows, today), ...weekTotals(rows, today) };
   }, [tab, readRows, today]);
   const goalCards = useMemo(
@@ -1956,13 +1970,13 @@ export default function App() {
                         setCalendarMode("Day");
                       };
                       if (calendarMode === "Month")
-                        return <MonthView anchor={day} rowsFor={journal.checkIns} today={today} now={now} onPickDay={pick} onOpen={open} />;
+                        return <MonthView anchor={day} rowsFor={calendarRows} today={today} now={now} onPickDay={pick} onOpen={open} />;
                       if (calendarMode === "Agenda")
-                        return <AgendaView start={day} count={14} rowsFor={journal.checkIns} today={today} now={now} onPickDay={pick} onOpen={open} />;
+                        return <AgendaView start={day} count={14} rowsFor={calendarRows} today={today} now={now} onPickDay={pick} onOpen={open} />;
                       return (
                         <CalendarView
                           days={calendarMode === "Week" ? Array.from({ length: 7 }, (_, i) => moveDay(monday, i)) : [day]}
-                          rowsFor={journal.checkIns}
+                          rowsFor={calendarRows}
                           today={today}
                           now={now}
                           onOpen={open}

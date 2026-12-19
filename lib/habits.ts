@@ -37,7 +37,10 @@ export type Habit = {
   duration?: number;
   /** Ask what was learned and the next step when this is marked done. Learning items ask by default. */
   journal?: boolean;
+  /** false means remind only: it stays out of Analytics, streaks and goals. Not set means tracked. */
+  track?: boolean;
 };
+export const isTracked = (item: Pick<Habit, "track">) => item.track !== false;
 export const NEXT_STEP_LIMIT = 300;
 export const wantsLog = (item: Pick<Habit, "journal" | "category">) =>
   item.journal ?? item.category === "Learning";
