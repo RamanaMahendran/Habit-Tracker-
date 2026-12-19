@@ -3641,3 +3641,19 @@ button.cal-day-name[aria-current="date"]:hover strong {
   flex-wrap: wrap;
   justify-content: flex-start;
 }
+
+/* Planner: the schedule uses the full width, with check-ins and the assistant below it. */
+.cal-scroll {
+  max-height: max(480px, calc(100vh - 300px));
+}
+@media (min-width: 1000px) {
+  .grove-main[data-section="Planner"] .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .grove-main[data-section="Planner"] .planner-side {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    align-items: start;
+  }
+}
