@@ -52,10 +52,14 @@ export function durationLabel(minutes: number) {
 export const isTask = (item: Pick<Habit, "repeat">) => item.repeat === "Once";
 export const isInboxTask = (item: Pick<Habit, "repeat" | "start">) =>
   isTask(item) && item.start === "";
+export const validRating = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 5;
 export type CheckIn = {
   status: string;
   note: string;
   nextStep?: string;
+  /** How the session went, 1 (hard) to 5 (great). Learning log only. */
+  rating?: number;
   slot?: string;
   actualTime?: string;
   measurement?: Measurement;
@@ -75,6 +79,7 @@ export type Row = Habit & {
   slot: string;
   note?: string;
   nextStep?: string;
+  rating?: number;
   actualTime?: string;
   measurement?: Measurement;
   next: boolean;
@@ -180,6 +185,7 @@ export function rowsForHabit(
       outsideDay,
       note: mark?.note,
       nextStep: mark?.nextStep,
+      rating: mark?.rating,
       actualTime: mark?.actualTime,
       measurement: status === "Done" ? mark?.measurement : undefined,
     };

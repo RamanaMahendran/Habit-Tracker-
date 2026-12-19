@@ -3680,3 +3680,57 @@ button.cal-day-name[aria-current="date"]:hover strong {
   gap: 8px;
   margin: 10px 0;
 }
+
+/* Learning log: how each session went. */
+.log-rating {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.log-rating legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-weight: 650;
+}
+.log-rating button {
+  min-width: 40px;
+}
+.log-rating small {
+  color: var(--muted);
+}
+.journal-rating {
+  margin-left: 8px;
+  color: var(--tone);
+  letter-spacing: 1px;
+  font-size: 13px;
+}
+.rating-chart {
+  margin: 8px 0 0;
+}
+.rating-chart svg {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  height: auto;
+}
+.rating-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.rating-line {
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.rating-dot {
+  fill: var(--tone);
+}
+.rating-chart figcaption {
+  color: var(--muted);
+  font-size: 12px;
+}

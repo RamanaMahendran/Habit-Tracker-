@@ -115,6 +115,7 @@ import { useAndroidBridge, useAndroidReminderSync } from "@/lib/android-bridge";
 import { isMinuteUnit, isWalkingHabit } from "@/components/walking-performance";
 import { DAILY_STEP_TARGET, isStepUnit } from "@/lib/steps";
 import { savedHealth } from "@/lib/health-log";
+import { RatingChart } from "@/components/rating-chart";
 
 const tabs: { name: string; icon: LucideIcon }[] = [
   { name: "Planner", icon: CalendarDays },
@@ -756,6 +757,7 @@ export default function App() {
     [logAsk, setLogAsk] = useState<Row | null>(null),
     [logLearned, setLogLearned] = useState(""),
     [logNext, setLogNext] = useState(""),
+    [logRating, setLogRating] = useState(0),
     [logAddTask, setLogAddTask] = useState(true),
     [logDate, setLogDate] = useState(""),
     [journalTopic, setJournalTopic] = useState(""),
@@ -946,7 +948,7 @@ export default function App() {
     if (view !== "Journal") return [];
     const topics = new Map<string, Row[]>();
     for (const row of readRows(moveDay(today, -365), today)) {
-      if (row.status !== "Done" || !(row.note?.trim() || row.nextStep)) continue;
+      if (row.status !== "Done" || !(row.note?.trim() || row.nextStep || row.rating)) continue;
       topics.set(row.id, [...(topics.get(row.id) ?? []), row]);
     }
     return [...topics.values()];
@@ -1050,8 +1052,9 @@ export default function App() {
     if (!row || busy) return;
     const learned = withText ? logLearned.trim() : "";
     const next = withText ? logNext.trim() : "";
+    const rating = withText && logRating ? logRating : undefined;
     logConfirmed.current = true;
-    const ok = await mark(row, "Done", learned, undefined, undefined, next || undefined);
+    const ok = await mark(row, "Done", learned, undefined, undefined, next || undefined, rating);
     logConfirmed.current = false;
     if (!ok) return;
     setLogAsk(null);
@@ -1102,6 +1105,7 @@ export default function App() {
     actualTime?: string,
     measurement?: Measurement | null,
     nextStep?: string,
+    rating?: number,
   ) {
     // Skipping a one-time task drops it, so offer to move it to another day first.
     if (status === "Skipped" && !skipConfirmed.current && canPostpone(r)) {
@@ -1124,10 +1128,11 @@ export default function App() {
       return false;
     }
     // Learning items ask what was learned and what comes next before they are marked done.
-    if (status === "Done" && measurement === undefined && !note && !nextStep &&
+    if (status === "Done" && measurement === undefined && !note && !nextStep && !rating &&
         !logConfirmed.current && wantsLog(r)) {
       setLogLearned("");
       setLogNext("");
+      setLogRating(0);
       setLogAddTask(true);
       setLogDate(tomorrow);
       setLogAsk(r);
@@ -1144,6 +1149,7 @@ export default function App() {
             status,
             note,
             nextStep: nextStep || undefined,
+            rating,
             slot: r.slot,
             actualTime: status === "Done"
               ? actualTime || (r.day === indiaDay() ? indiaTime() : undefined)
@@ -1986,12 +1992,18 @@ export default function App() {
                               {entries.length} {entries.length === 1 ? "entry" : "entries"} · since{" "}
                               {displayDay(entries[entries.length - 1].day, { day: "numeric", month: "short", year: "numeric" })}
                             </small>
+                            <RatingChart entries={entries} />
                             <ol className="journal-timeline">
                               {entries.map((entry) => (
                                 <li key={entry.day + entry.slot}>
                                   <time dateTime={entry.day}>
                                     {displayDay(entry.day, { weekday: "short", day: "numeric", month: "short" })}
                                   </time>
+                                  {entry.rating && (
+                                    <span className="journal-rating" title={entry.rating + " of 5"}>
+                                      {"★".repeat(entry.rating) + "☆".repeat(5 - entry.rating)}
+                                    </span>
+                                  )}
                                   {entry.note?.trim() && <p>{entry.note}</p>}
                                   {entry.nextStep && <p className="journal-next"><b>Next:</b> {entry.nextStep}</p>}
                                 </li>
@@ -2797,6 +2809,22 @@ export default function App() {
                 onChange={(e) => setLogLearned(e.target.value)}
               />
             </label>
+            <fieldset className="log-rating">
+              <legend>How did it go?</legend>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button
+                  type="button"
+                  key={n}
+                  className={logRating === n ? "primary" : "secondary"}
+                  aria-pressed={logRating === n}
+                  aria-label={n + " of 5"}
+                  onClick={() => setLogRating(logRating === n ? 0 : n)}
+                >
+                  {n}
+                </button>
+              ))}
+              <small>1 hard · 5 great</small>
+            </fieldset>
             <label>
               My next small step
               <input
