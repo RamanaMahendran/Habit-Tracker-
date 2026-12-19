@@ -40,14 +40,14 @@ function place(rows: Row[]): Placed[] {
   return placed;
 }
 
-function status(row: Row, now: Date, today: string) {
+export function calendarState(row: Row, now: Date, today: string) {
   if (row.status === "Done") return "done";
   if (row.status === "Skipped") return "skipped";
   if (row.day < today) return "missed";
   return isOverdue(row, now) ? "overdue" : "upcoming";
 }
 
-const statusLabel: Record<string, string> = {
+export const calendarStateLabel: Record<string, string> = {
   done: "Done",
   skipped: "Skipped",
   missed: "Not recorded",
@@ -62,6 +62,9 @@ export function CalendarView({
   now,
   onOpen,
   onPickDay,
+  onCreate,
+  canMove,
+  onMove,
 }: {
   days: string[];
   rowsFor: (day: string) => Row[];
@@ -69,6 +72,11 @@ export function CalendarView({
   now: Date;
   onOpen: (row: Row) => void;
   onPickDay?: (day: string) => void;
+  /** Called when an empty time slot is tapped. */
+  onCreate?: (day: string, time: string) => void;
+  /** Which check-ins can be dragged to another time or day. */
+  canMove?: (row: Row) => boolean;
+  onMove?: (row: Row, day: string, time: string) => void;
 }) {
   const columns = useMemo(
     () => days.map((day) => {
@@ -86,6 +94,15 @@ export function CalendarView({
   const nowMinutes = minutes(indiaTime(now));
   const showsToday = days.includes(today);
   const scroller = useRef<HTMLDivElement>(null);
+  const dragging = useRef<Row | null>(null);
+  // Turns a pointer position in a day column into the half hour it falls in.
+  const slotAt = (column: HTMLElement, clientY: number) => {
+    const rect = column.getBoundingClientRect();
+    const slots = hours.length * (60 / SLOT);
+    const index = Math.min(slots - 1, Math.max(0, Math.floor(((clientY - rect.top) / rect.height) * slots)));
+    const at = first * 60 + index * SLOT;
+    return String(Math.floor(at / 60)).padStart(2, "0") + ":" + String(at % 60).padStart(2, "0");
+  };
   const scrolledFor = useRef("");
 
   // Open at the current hour on today, or at the first check-in on other days.
@@ -138,7 +155,7 @@ export function CalendarView({
           {columns.map(({ day, untimed }) => (
             <div key={day} className="cal-allday-cell">
               {untimed.map((row) => {
-                const state = status(row, now, today);
+                const state = calendarState(row, now, today);
                 return (
                   <button
                     key={rowKey(row)}
@@ -146,7 +163,7 @@ export function CalendarView({
                     data-category={row.category}
                     data-state={state}
                     onClick={() => onOpen(row)}
-                    aria-label={`${row.title}, any time, ${statusLabel[state]}`}
+                    aria-label={`${row.title}, any time, ${calendarStateLabel[state]}`}
                   >
                     {state === "done" && <Check size={12} aria-hidden="true" />}
                     {row.title}
@@ -166,7 +183,24 @@ export function CalendarView({
             ))}
           </div>
           {columns.map(({ day, timed }) => (
-            <div key={day} className="cal-col" data-today={day === today || undefined}>
+            <div
+              key={day}
+              className="cal-col"
+              data-today={day === today || undefined}
+              data-creatable={onCreate ? true : undefined}
+              onClick={(event) => {
+                if (!onCreate || (event.target as HTMLElement).closest(".cal-event")) return;
+                onCreate(day, slotAt(event.currentTarget, event.clientY));
+              }}
+              onDragOver={(event) => { if (dragging.current) event.preventDefault(); }}
+              onDrop={(event) => {
+                const row = dragging.current;
+                dragging.current = null;
+                if (!row || !onMove) return;
+                event.preventDefault();
+                onMove(row, day, slotAt(event.currentTarget, event.clientY));
+              }}
+            >
               {hours.map((hour) => <span className="cal-hour" key={hour} aria-hidden="true" />)}
               {day === today && nowMinutes >= first * 60 && nowMinutes <= last * 60 && (
                 <span
@@ -176,7 +210,7 @@ export function CalendarView({
                 />
               )}
               {timed.map(({ row, start, column, columns: count }) => {
-                const state = status(row, now, today);
+                const state = calendarState(row, now, today);
                 return (
                   <button
                     key={rowKey(row)}
@@ -189,8 +223,16 @@ export function CalendarView({
                       left: `calc(${(column * 100) / count}% + 2px)`,
                       width: `calc(${100 / count}% - 4px)`,
                     }}
+                    draggable={canMove?.(row) || undefined}
+                    data-movable={canMove?.(row) || undefined}
+                    onDragStart={(event) => {
+                      dragging.current = row;
+                      event.dataTransfer.effectAllowed = "move";
+                      event.dataTransfer.setData("text/plain", row.title);
+                    }}
+                    onDragEnd={() => { dragging.current = null; }}
                     onClick={() => onOpen(row)}
-                    aria-label={`${displayTime(row.time)}, ${row.title}${isTask(row) ? ", task" : ""}, ${statusLabel[state]}`}
+                    aria-label={`${displayTime(row.time)}, ${row.title}${isTask(row) ? ", task" : ""}, ${calendarStateLabel[state]}`}
                   >
                     <span className="cal-event-title">
                       {state === "done" && <Check size={12} aria-hidden="true" />}
