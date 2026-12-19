@@ -1,6 +1,7 @@
 import { classification, topics } from "@/lib/categories";
 import { owner } from "@/lib/journal-owner";
 import { parseGoalMapChange } from "@/lib/goal-map";
+import { HEALTH_STREAM, validHealthDay } from "@/lib/health-log";
 import { slotTimes } from "@/lib/interval";
 import { env } from "cloudflare:workers";
 import {
@@ -75,6 +76,9 @@ async function restoreBackup(user: string, events: unknown) {
         return reply({ error: "Invalid habit in backup." }, 400);
     } else if (entry.kind === "goal-map") {
       if (!parseGoalMapChange(value)) return reply({ error: "Invalid goal in backup." }, 400);
+    } else if (entry.kind === "health") {
+      if (entry.habit !== HEALTH_STREAM || !validHealthDay(value))
+        return reply({ error: "Invalid walking totals in backup." }, 400);
     } else if (entry.kind !== "status" || !["Done", "Skipped", "Pending"].includes(value.status) ||
         typeof value.note !== "string" || value.note.length > 1000 ||
         (value.slot !== undefined && typeof value.slot !== "string") ||
@@ -416,6 +420,11 @@ export async function POST(req: Request) {
       data = parseGoalMapChange(e.payload);
       if (!data) return reply({ error: "Check your goal details." }, 400);
       day = today;
+    } else if (e.kind === "health") {
+      // Daily walking totals from Health Connect, for the last 400 days.
+      data = validHealthDay(e.payload);
+      if (e.habit !== HEALTH_STREAM || !data || day > today || day < moveDay(today, -400))
+        return reply({ error: "Check the walking totals." }, 400);
     } else return reply({ error: "Unknown change." }, 400);
     ops.push({
       uid: e.uid,

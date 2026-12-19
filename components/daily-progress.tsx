@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   hasMonthlyTrend,
@@ -34,6 +34,8 @@ import type { PeriodComparisonData } from "@/lib/progress-comparison";
 import { Ring } from "@/components/ring";
 import { StepTarget } from "@/components/step-target";
 import { isStepUnit } from "@/lib/steps";
+import { healthChanges, savedReport, type HealthDay } from "@/lib/health-log";
+import type { Change } from "@/lib/journal-storage";
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -286,6 +288,8 @@ export function ProgressDashboard({
   showSteps = false,
   stepHabit,
   onSetStepGoal,
+  healthSaved,
+  onHealthRead,
 }: {
   period: ProgressPeriod;
   onPeriod: (p: ProgressPeriod) => void;
@@ -304,13 +308,27 @@ export function ProgressDashboard({
   showSteps?: boolean;
   stepHabit?: Habit;
   onSetStepGoal?: () => void;
+  healthSaved?: ReadonlyMap<string, HealthDay>;
+  onHealthRead?: (changes: Change[]) => void;
 }) {
   const scheduled = useMemo(() => rows.filter((r) => !r.outsideDay), [rows]);
   const trend = useMemo(
     () => (period === "Day" ? [] : trendBuckets(start, end, period, scheduled)),
     [start, end, period, scheduled],
   );
-  const walkingReport = useWalkingReport(walkingSelected || showSteps ? android : undefined, start, end);
+  const liveWalking = useWalkingReport(walkingSelected || showSteps ? android : undefined, start, end);
+  // Without Health Connect (the website, another device), show the walking
+  // totals the phone saved to the journal.
+  const storedWalking = useMemo(
+    () => (healthSaved ? savedReport(healthSaved, start, end) : undefined),
+    [healthSaved, start, end],
+  );
+  const walkingReport = useMemo(
+    () => liveWalking.report?.access === "connected" || !storedWalking
+      ? liveWalking
+      : { ...liveWalking, report: storedWalking },
+    [liveWalking, storedWalking],
+  );
   const walkingGoal = walkingSelected && goal && isMinuteUnit(goal.unit)
     ? walkingGoalProgress(scheduled, walkingReport.report)
     : undefined;
@@ -340,6 +358,20 @@ export function ProgressDashboard({
   const monthPicker = period === "1 month" || period === "12 months";
   const showCalendar = period === "1 week" || period === "1 month";
   const today = indiaDay(now);
+  // Save what the phone just read, so the website and backups match it.
+  // Each day's totals are sent once per visit, so a change the server
+  // refuses is not queued again on every render.
+  const sentHealth = useRef(new Set<string>());
+  useEffect(() => {
+    if (!liveWalking.android || !healthSaved || !onHealthRead) return;
+    const changes = healthChanges(liveWalking.report, healthSaved, today).filter((change) => {
+      const key = change.day + JSON.stringify(change.payload);
+      if (sentHealth.current.has(key)) return false;
+      sentHealth.current.add(key);
+      return true;
+    });
+    if (changes.length) onHealthRead(changes);
+  }, [liveWalking.android, liveWalking.report, healthSaved, onHealthRead, today]);
   const thisYear = Number(today.slice(0, 4));
   const selectedYear = Math.min(Number(day.slice(0, 4)), thisYear);
   const firstYear = Math.min(Number(firstDay.slice(0, 4)), selectedYear);

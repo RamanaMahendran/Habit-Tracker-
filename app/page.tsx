@@ -107,6 +107,7 @@ import type { Change } from "@/lib/journal-storage";
 import { useAndroidBridge, useAndroidReminderSync } from "@/lib/android-bridge";
 import { isMinuteUnit, isWalkingHabit } from "@/components/walking-performance";
 import { DAILY_STEP_TARGET, isStepUnit } from "@/lib/steps";
+import { savedHealth } from "@/lib/health-log";
 
 const tabs: { name: string; icon: LucideIcon }[] = [
   { name: "Planner", icon: CalendarDays },
@@ -704,6 +705,7 @@ export default function App() {
     return () => window.removeEventListener("storage", onJournalSwitch);
   }, []);
   const journal = useMemo(() => indexJournal(events), [events]);
+  const healthSaved = useMemo(() => savedHealth(events), [events]);
   const savedHabits = useMemo(
     () => journal.current.filter((item) => !item.archived && !isTask(item)),
     [journal],
@@ -2179,6 +2181,8 @@ export default function App() {
                 ? isWalkingHabit(selectedHabit.title)
                 : area === "All" || area === "Wellbeing")}
               stepHabit={stepHabit}
+              healthSaved={healthSaved}
+              onHealthRead={(changes) => void save(changes)}
               onSetStepGoal={stepHabit && (() =>
                 edit({ ...stepHabit, goal: { target: DAILY_STEP_TARGET, unit: "steps", period: "Day" } }))}
             />

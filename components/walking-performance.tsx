@@ -145,7 +145,7 @@ export function WalkingPerformance({
           </button>
         )}
       </div>
-      {!android ? (
+      {!android && !report ? (
         <small>Open Habit Grove Health on Android to see measurements from Health Connect.</small>
       ) : busy ? (
         <p role="status">Reading walking workouts…</p>
