@@ -3065,6 +3065,24 @@ export default function App() {
             View
           </button>
           <button
+            className="secondary"
+            onClick={() => {
+              // Hide these reminders now and bring them back, with sound, in 10 minutes.
+              const keys = openAlerts.map(dueKey);
+              setDismissed((old) => [...old, ...keys]);
+              window.setTimeout(() => {
+                for (const key of keys) {
+                  sounded.current.delete(key);
+                  notified.current.delete(key);
+                }
+                setDismissed((old) => old.filter((key) => !keys.includes(key)));
+              }, 10 * 60_000);
+              setToast("Snoozed for 10 minutes");
+            }}
+          >
+            Snooze 10 min
+          </button>
+          <button
             className="iconbtn"
             aria-label="Dismiss reminder"
             onClick={() =>
