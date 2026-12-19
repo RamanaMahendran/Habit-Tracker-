@@ -119,6 +119,9 @@ import { DAILY_STEP_TARGET, isStepUnit } from "@/lib/steps";
 import { savedHealth } from "@/lib/health-log";
 import { RatingChart } from "@/components/rating-chart";
 import { BoardView, type BoardColumn } from "@/components/board-view";
+import { DayList } from "@/components/day-list";
+import { planDay, type PlanSlot } from "@/lib/plan-day";
+import { minutes } from "@/lib/interval";
 import { habitStreaks, weekTotals } from "@/lib/streaks";
 
 const tabs: { name: string; icon: LucideIcon }[] = [
@@ -765,6 +768,7 @@ export default function App() {
     [view, setView] = useState<PlannerView>("Calendar"),
     [calendarMode, setCalendarMode] = useState<CalendarMode>("Day"),
     [skipAsk, setSkipAsk] = useState(false),
+    [planAsk, setPlanAsk] = useState<{ day: string; slots: PlanSlot[]; left: string[] } | null>(null),
     [habitScope, setHabitScope] = useState<{ row: Row; patch: Partial<Habit>; text: string } | null>(null),
     [logAsk, setLogAsk] = useState<Row | null>(null),
     [logLearned, setLogLearned] = useState(""),
@@ -959,6 +963,32 @@ export default function App() {
       done: closedTasks.filter((row) => row.status === "Done" && row.day >= since),
     };
   }, [journal, openTasks, closedTasks, today]);
+  // Puts tasks without a time (and your Inbox) into the free gaps of the chosen day.
+  function startPlanDay() {
+    const dayRows = journal.checkIns(day);
+    const untimed = dayRows
+      .filter((row) => isTask(row) && !row.time && row.status === "Pending")
+      .map((row) => journal.current.find((item) => item.id === row.id))
+      .filter((item): item is Habit => Boolean(item));
+    const items = [...untimed, ...inbox.filter((item) => !untimed.some((u) => u.id === item.id))];
+    if (!items.length) {
+      setToast("Nothing to plan. Tasks without a time, and your Inbox, are placed here.");
+      return;
+    }
+    const result = planDay(dayRows, items, { from: day === today ? minutes(indiaTime(now)) : undefined });
+    setPlanAsk({ day, slots: result.placed, left: result.left });
+  }
+  async function applyPlanDay() {
+    const ask = planAsk;
+    if (!ask || busy) return;
+    const changes = ask.slots.flatMap((slot) => {
+      const plan = journal.current.find((item) => item.id === slot.id);
+      return plan ? [planChange({ ...plan, time: slot.time, ...(isInboxTask(plan) ? { start: ask.day } : {}) })] : [];
+    });
+    for (let i = 0; i < changes.length; i += 8) if (!(await save(changes.slice(i, i + 8)))) return;
+    setPlanAsk(null);
+    if (changes.length) setToast("Planned " + changes.length + (changes.length === 1 ? " task" : " tasks") + " for " + displayDay(ask.day, { weekday: "short", day: "numeric", month: "short" }));
+  }
   async function moveCard(row: Row, to: BoardColumn) {
     if (busy) return;
     const plan = journal.current.find((item) => item.id === row.id);
@@ -1979,6 +2009,11 @@ export default function App() {
                 </div>
                 {view === "Calendar" ? (
                   <>
+                    {day >= today && (
+                      <button type="button" className="secondary plan-day" disabled={busy} onClick={startPlanDay}>
+                        <Sparkles size={15} aria-hidden="true" /> Plan my day
+                      </button>
+                    )}
                     <div className="cal-modes" role="group" aria-label="Calendar range">
                       {calendarModes.map((mode) => (
                         <button key={mode} aria-pressed={calendarMode === mode} onClick={() => setCalendarMode(mode)}>
@@ -2012,6 +2047,7 @@ export default function App() {
                         />
                       );
                     })()}
+                    {calendarMode === "Day" && <DayList rows={calendarRows(day)} onOpen={(row) => setCalendarOpen(`${row.id}|${row.day}|${row.slot}`)} />}
                     {state === "Cloud synced" && !journal.current.some((h) => !h.archived) && (
                       <p className="empty">Nothing planned yet. Use <b>Add habit or task</b> to fill your calendar.</p>
                     )}
@@ -2863,6 +2899,29 @@ export default function App() {
               Save check-in
             </button>
           </form>
+        </Modal>
+      )}
+      {planAsk && (
+        <Modal title="Plan my day" close={() => setPlanAsk(null)}>
+          {planAsk.slots.length ? (
+            <>
+              <p>These fit the free gaps on {displayDay(planAsk.day, { weekday: "long", day: "numeric", month: "long" })}. Blocks already planned stay where they are.</p>
+              <ul className="plan-preview">
+                {planAsk.slots.map((slot) => (
+                  <li key={slot.id}><b>{displayTime(slot.time)}</b> {slot.title} <small>{durationLabel(slot.duration)}</small></li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p>There is no free gap left today between 8 AM and 9 PM.</p>
+          )}
+          {planAsk.left.length > 0 && <p className="empty">No room for: {planAsk.left.join(", ")}.</p>}
+          <div className="row">
+            {planAsk.slots.length > 0 && (
+              <button type="button" className="primary" disabled={busy} onClick={() => void applyPlanDay()}>Apply plan</button>
+            )}
+            <button type="button" className="secondary" onClick={() => setPlanAsk(null)}>Cancel</button>
+          </div>
         </Modal>
       )}
       {habitScope && (
