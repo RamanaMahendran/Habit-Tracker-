@@ -124,6 +124,7 @@ import { BoardView, type BoardColumn } from "@/components/board-view";
 import { DayList } from "@/components/day-list";
 import { FocusTimer } from "@/components/focus-timer";
 import { ProgressRing } from "@/components/progress-ring";
+import { TimelineView, type TimelineItem } from "@/components/timeline-view";
 import { GoalCounters } from "@/components/goal-counters";
 import { planDay, type PlanSlot } from "@/lib/plan-day";
 import { minutes } from "@/lib/interval";
@@ -136,7 +137,7 @@ const tabs: { name: string; icon: LucideIcon }[] = [
 ];
 type CalendarMode = "Day" | "Week" | "Month" | "Agenda";
 const calendarModes: CalendarMode[] = ["Day", "Week", "Month", "Agenda"];
-const plannerViews = ["Calendar", "Board", "Scheduled", "All habits", "Tasks", "Inbox", "Journal"] as const;
+const plannerViews = ["Calendar", "Board", "Timeline", "Scheduled", "All habits", "Tasks", "Inbox", "Journal"] as const;
 type PlannerView = (typeof plannerViews)[number];
 const icons: Record<string, typeof Leaf> = {
   Health: HeartPulse,
@@ -789,6 +790,7 @@ export default function App() {
     [view, setView] = useState<PlannerView>("Calendar"),
     [calendarMode, setCalendarMode] = useState<CalendarMode>("Day"),
     [skipAsk, setSkipAsk] = useState(false),
+    [timelineShift, setTimelineShift] = useState(0),
     [planAsk, setPlanAsk] = useState<{ day: string; slots: PlanSlot[]; left: string[] } | null>(null),
     [habitScope, setHabitScope] = useState<{ row: Row; patch: Partial<Habit>; text: string } | null>(null),
     [logAsk, setLogAsk] = useState<Row | null>(null),
@@ -995,6 +997,27 @@ export default function App() {
     }
     if (moved) setToast("Moved " + moved + (moved === 1 ? " overdue task" : " overdue tasks") + " to tomorrow");
   }
+  // Eight weeks, starting a week before this one, with each habit's done and planned check-ins per week.
+  const weekGrid = useMemo(() => {
+    if (view !== "Timeline" || tab !== "Planner") return null;
+    const first = moveDay(weekStart(today), -7 + timelineShift * 7);
+    const weeks = Array.from({ length: 8 }, (_, i) => moveDay(first, i * 7));
+    const items = new Map<string, TimelineItem>();
+    for (let n = 0; n < 56; n++) {
+      const date = moveDay(first, n), index = Math.floor(n / 7);
+      for (const row of journal.rows(date)) {
+        if (row.outsideDay) continue;
+        const item = items.get(row.id) ?? {
+          id: row.id, title: row.title, category: row.category, task: isTask(row),
+          weeks: weeks.map(() => ({ done: 0, total: 0 })),
+        };
+        item.weeks[index].total += 1;
+        if (row.status === "Done") item.weeks[index].done += 1;
+        items.set(row.id, item);
+      }
+    }
+    return { weeks, items: [...items.values()].sort((a, b) => Number(a.task) - Number(b.task) || a.title.localeCompare(b.title)) };
+  }, [view, tab, today, timelineShift, journal]);
   // The board lists dated tasks: open ones in To do or Doing, and those finished in the last two weeks.
   const boardCards = useMemo<Record<BoardColumn, Row[]>>(() => {
     const doing = new Set(journal.current.filter((item) => item.doing && !item.archived).map((item) => item.id));
@@ -2177,6 +2200,17 @@ export default function App() {
                       <p className="empty">Nothing planned yet. Use <b>Add habit or task</b> to fill your calendar.</p>
                     )}
                   </>
+                ) : view === "Timeline" ? (
+                  weekGrid && (
+                    <TimelineView
+                      weeks={weekGrid.weeks}
+                      today={today}
+                      items={weekGrid.items}
+                      onPrev={() => setTimelineShift((n) => n - 4)}
+                      onNext={() => setTimelineShift((n) => n + 4)}
+                      onThisWeek={() => setTimelineShift(0)}
+                    />
+                  )
                 ) : view === "Board" ? (
                   <BoardView
                     cards={boardCards}
