@@ -3734,3 +3734,54 @@ button.cal-day-name[aria-current="date"]:hover strong {
   color: var(--muted);
   font-size: 12px;
 }
+
+/* Analytics: streaks and this week. */
+.streaks {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px;
+}
+.streaks-head {
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 16px;
+}
+.streaks-head h2 {
+  margin: 0;
+}
+.streaks-week small {
+  color: var(--muted);
+}
+.streak-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.streak-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--tone, #e08a1e);
+  border-radius: 10px;
+  background: #fff;
+}
+.streak-list li[data-zero] {
+  opacity: 0.6;
+}
+.streak-list b {
+  font-size: 18px;
+}
+.streak-list em {
+  font-style: normal;
+  font-weight: 650;
+  margin-left: 4px;
+}
+.streak-list small {
+  color: var(--muted);
+  margin-left: 4px;
+}

@@ -543,3 +543,26 @@ console.log("Today timeline grouping and check-in eligibility checks passed.");
   assert.equal(validHealthDay({ source: "other", steps: 10 }), null);
   console.log("Walking data sync checks passed.");
 }
+
+{
+  const { habitStreaks, weekTotals, weekStart } = await import("../lib/streaks");
+  const row = (id: string, day: string, status: string, repeat = "Daily"): Row => ({
+    id, title: id, category: "Wellness", repeat, start: "2026-12-01", time: "07:00", day, slot: "", status, next: false,
+  } as Row);
+  const days = ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19"];
+  const run = habitStreaks([
+    ...days.map((d, i) => row("walk", d, i === 1 ? "Skipped" : "Done")),
+    ...days.map((d, i) => row("read", d, i === 5 ? "Pending" : "Done")),
+    row("task", "2026-12-19", "Done", "Once"),
+  ], "2026-12-19");
+  const walk = run.find((s) => s.id === "walk")!, read = run.find((s) => s.id === "read")!;
+  assert.equal(walk.current, 4);
+  assert.equal(walk.best, 4);
+  assert.equal(read.current, 5, "an open today does not break the streak");
+  assert.equal(run.some((s) => s.id === "task"), false);
+  assert.equal(weekStart("2026-12-19"), "2026-12-14");
+  const totals = weekTotals([...days.map((d) => row("a", d, "Done")), row("a", "2026-12-10", "Skipped")], "2026-12-19");
+  assert.deepEqual(totals.thisWeek, { done: 6, total: 6 });
+  assert.deepEqual(totals.lastWeek, { done: 0, total: 1 });
+  console.log("Streak checks passed.");
+}
