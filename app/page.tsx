@@ -1548,9 +1548,7 @@ export default function App() {
             ))}
           </section>
         )}
-        <div
-          className={"page-head grove-heading" + (tab === "Planner" ? " planner-head" : "")}
-        >
+        {tab !== "Planner" && <div className="page-head grove-heading">
           <div>
             {tab !== "Goal Map" && <div className="eyebrow">
               <span className="date-line" />
@@ -1590,7 +1588,7 @@ export default function App() {
             <span className="desktop-label">{tab === "Analytics" ? "Export Excel" : "Add habit or task"}</span>
             <span className="phone-label" aria-hidden="true">{tab === "Analytics" ? "Export" : "Add"}</span>
           </button>}
-        </div>
+        </div>}
         {error && (
           <div className="error" role="alert">
             {error}{" "}
@@ -1601,30 +1599,43 @@ export default function App() {
         )}
         {tab === "Planner" && (
           <>
-            <form className="quick-add card" data-expanded={Boolean(quickText.trim())} onSubmit={captureTask}>
-              <div className="row">
-                <label htmlFor="quick-task">Quick add task</label>
-                <a className="quick-inbox" href="#habit-schedule" onClick={() => setView("Inbox")}>
-                  <Inbox size={15} aria-hidden="true" /> Inbox ({inbox.length})
-                </a>
-              </div>
-              <div className="quick-add-controls">
-                <input
-                  id="quick-task"
-                  aria-describedby="quick-task-hint"
-                  placeholder="e.g. Renew insurance Friday at 6 PM"
-                  value={quickText}
-                  maxLength={1300}
-                  onChange={(e) => writeQuickTask(e.target.value)}
-                />
-                <MicButton onText={writeQuickTask} notice={setToast} />
-                <button className="primary" disabled={busy || !quickText.trim()}>
-                  Add task
-                </button>
-              </div>
-              <small id="quick-task-hint">No date? Save to Inbox. Add details with “note: …”.</small>
-              {quickError && <p className="quick-error" role="alert">{quickError}</p>}
-            </form>
+            <div className="planner-top">
+              <form className="quick-add card" data-expanded={Boolean(quickText.trim())} onSubmit={captureTask}>
+                <div className="row">
+                  <label htmlFor="quick-task">Quick add task</label>
+                  <a className="quick-inbox" href="#habit-schedule" onClick={() => setView("Inbox")}>
+                    <Inbox size={15} aria-hidden="true" /> Inbox ({inbox.length})
+                  </a>
+                </div>
+                <div className="quick-add-controls">
+                  <input
+                    id="quick-task"
+                    aria-describedby="quick-task-hint"
+                    placeholder="e.g. Renew insurance Friday at 6 PM"
+                    value={quickText}
+                    maxLength={1300}
+                    onChange={(e) => writeQuickTask(e.target.value)}
+                  />
+                  <MicButton onText={writeQuickTask} notice={setToast} />
+                  <button className="primary" disabled={busy || !quickText.trim()}>
+                    Add task
+                  </button>
+                </div>
+                <small id="quick-task-hint">No date? Save to Inbox. Add details with “note: …”.</small>
+                {quickError && <p className="quick-error" role="alert">{quickError}</p>}
+              </form>
+              <button
+                type="button"
+                className="primary small quick-new"
+                disabled={busy}
+                onClick={() => newDraft(
+                  view === "Inbox" ? { repeat: "Once", start: "" } :
+                  view === "Tasks" ? { repeat: "Once" } : undefined,
+                )}
+              >
+                <Plus size={16} aria-hidden="true" /> Add habit or task
+              </button>
+            </div>
             {upNext && (
               <section className="up-next" aria-label="Up next">
                 <TimelineBadge row={upNext} />
@@ -1688,8 +1699,12 @@ export default function App() {
                   <div>
                     {iconTitle(CalendarDays, "Schedule")}
                     <h2>
-                      <span className="desktop-label">My planner</span>
-                      <span className="phone-label">Planner</span>
+                      <span className="desktop-label">
+                        {displayDay(day, { weekday: "long", day: "numeric", month: "long" })}
+                      </span>
+                      <span className="phone-label">
+                        {displayDay(day, { weekday: "short", day: "numeric", month: "short" })}
+                      </span>
                     </h2>
                   </div>
                   {(view === "Scheduled" || view === "Calendar") && weekControls}
