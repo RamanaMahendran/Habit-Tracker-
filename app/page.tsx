@@ -1361,7 +1361,7 @@ export default function App() {
     // Reads browser-only state after hydration, so the server render stays identical.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     // Old links and bookmarks ended in ?view=habits, which forced the list. The Planner opens on Calendar.
-    if (params.get("view") === "habits") history.replaceState(null, "", location.pathname + location.hash);
+    if (params.get("view") === "habits") window.history.replaceState(null, "", location.pathname + location.hash);
     if (params.get("view") === "tasks") setView("Tasks");
     if ("serviceWorker" in navigator)
       navigator.serviceWorker
