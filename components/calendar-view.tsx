@@ -103,6 +103,9 @@ export function CalendarView({
 
   return (
     <section className={"calendar" + (week ? " calendar-week" : "")} aria-label="Calendar">
+      {week && <p className="cal-swipe-note">Swipe to see the full week · tap a date for Day view</p>}
+      <div className="cal-scroll" ref={scroller} tabIndex={0} aria-label={week ? "Scrollable week schedule" : "Scrollable day schedule"} role="region">
+      <div className="cal-canvas">
       <div className="cal-head" style={{ ["--days" as string]: days.length }}>
         <span className="cal-gutter" aria-hidden="true">IST</span>
         {days.map((day) => {
@@ -154,7 +157,6 @@ export function CalendarView({
           ))}
         </div>
       )}
-      <div className="cal-scroll" ref={scroller}>
         <div className="cal-grid" style={{ ["--days" as string]: days.length, ["--hours" as string]: hours.length }}>
           <div className="cal-gutter cal-times" aria-hidden="true">
             {hours.map((hour) => (
@@ -204,6 +206,7 @@ export function CalendarView({
             </div>
           ))}
         </div>
+      </div>
       </div>
       <p className="cal-legend" aria-hidden="true">
         <span data-state="upcoming">Upcoming</span>
