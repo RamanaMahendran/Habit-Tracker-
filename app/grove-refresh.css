@@ -1,0 +1,253 @@
+/* Habit Grove's light planner theme. Existing interactions and status colors stay intact. */
+:root {
+  --ink: #24213b;
+  --forest: #422b7c;
+  --muted: #5d5975;
+  --line: #e0dced;
+  --page: #f6f4fb;
+  --violet: #5835ab;
+  --violet-soft: #eee8ff;
+  --blue: #324b94;
+  --blue-soft: #e9edfd;
+  --grove-surface: #fff;
+  --grove-accent: #6038bb;
+  --grove-accent-strong: #48268e;
+  --grove-shadow: 0 7px 25px #3a22620e, 0 1px 3px #3a226209;
+}
+body {
+  background: radial-gradient(ellipse 850px 410px at 18% -70px, #e8ddff 0%, transparent 85%), var(--page);
+}
+body::before { background: #fbf9ff; }
+body::after { background: #fbf9ff; }
+body > header {
+  background: #fbf9ff;
+  border-color: var(--line);
+}
+.headwrap, .grove-main {
+  max-width: 1536px;
+  padding-inline: clamp(18px, 3.4vw, 56px);
+}
+.headwrap {
+  min-height: 66px;
+  height: auto;
+  gap: clamp(12px, 2vw, 32px);
+}
+.headwrap .brand {
+  color: var(--ink);
+  font-size: 15px;
+  letter-spacing: -.025em;
+}
+.headwrap nav {
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: #f3effa;
+  padding: 4px;
+}
+.headwrap nav button {
+  color: var(--muted);
+  border-radius: 9px;
+}
+.headwrap nav button.active,
+.headwrap nav button[data-view="Analytics"].active {
+  color: #fff;
+  background: var(--grove-accent);
+  box-shadow: 0 2px 7px #49227c30;
+}
+.headwrap nav button.active i { background: #ffe0a6; }
+.header-tools button { color: var(--muted); }
+.grove-main { padding-top: clamp(16px, 2.7vw, 37px); }
+.grove-heading {
+  border: 1px solid #ded1f5;
+  border-radius: 19px;
+  background: linear-gradient(106deg, #f0e8ff, #fbf8ff 75%);
+  padding: clamp(13px, 2vw, 25px);
+  margin-bottom: 15px;
+}
+.grove-main[data-section="Analytics"] .grove-heading {
+  background: linear-gradient(108deg, #e5edf9, #f8faff 75%);
+  border-color: #d2def4;
+}
+.grove-main[data-section="Goal Map"] .grove-heading {
+  background: linear-gradient(108deg, #e4f4ec, #f8fcfb 75%);
+  border-color: #ceeddd;
+}
+.grove-heading h1 {
+  color: var(--ink);
+  font-size: clamp(24px, 3.15vw, 39px);
+  font-weight: 760;
+  letter-spacing: -.052em;
+}
+.grove-heading .eyebrow {
+  color: var(--grove-accent-strong);
+  padding: 0;
+  font-size: 10px;
+  letter-spacing: .09em;
+}
+.grove-main .primary:not(.small), .grove-main .send {
+  background: var(--grove-accent);
+  color: white;
+}
+.grove-main .primary:hover:not(:disabled), .grove-main .send:hover:not(:disabled) {
+  background: var(--grove-accent-strong);
+}
+.grove-main .card, .grove-main .goal-map-area {
+  background-color: var(--grove-surface);
+  border-color: var(--line);
+  box-shadow: var(--grove-shadow);
+}
+.grove-main .card { border-radius: 17px; }
+.grove-main .columns { gap: clamp(12px, 1.8vw, 25px); }
+.grove-main .planner-completion { min-width: 0; }
+.grove-main .planner-summary {
+  background: linear-gradient(105deg, #e8f5ef, #f9fdfb);
+  border-color: #cee5da;
+  color: #244d41;
+}
+.grove-progress-track {
+  display: inline-flex;
+  width: clamp(36px, 8.5vw, 102px);
+  height: 6px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: #cce4d8;
+}
+.grove-progress-track > span { background: #17765d; border-radius: inherit; }
+.grove-main .quick-add.card { border-color: #e0d5f4; }
+.grove-main .quick-add-controls input,
+.grove-main .chatcompose input {
+  background: #faf8ff;
+  border-color: #ded5ef;
+}
+.grove-main .up-next { border-color: #dacbed; background: #f1eaff; color: var(--ink); }
+.grove-main .phone-list-switch,
+.grove-main .cal-modes,
+.grove-main .goal-map-toggle { background: #f1edf9; border-radius: 10px; }
+.grove-main .phone-list-switch button { color: var(--grove-accent-strong); }
+.grove-main .phone-list-switch button[aria-pressed="true"],
+.grove-main .cal-modes button[aria-pressed="true"] {
+  background: var(--grove-accent);
+  color: white;
+  box-shadow: 0 1px 4px #49227c28;
+}
+.grove-main .cal-modes { padding: 4px; }
+.grove-main .cal-head { background: #f3effb; }
+.grove-main .cal-col[data-today] { background: #f9f6ff; }
+.grove-main .productivity-areas button,
+.grove-main .activity-filter, .grove-main .goal-map-toolbar {
+  border-color: var(--line);
+}
+.grove-main .productivity-areas button[aria-pressed="true"] {
+  outline: 2px solid var(--grove-accent);
+  outline-offset: -2px;
+}
+.grove-main .scrolltable thead { background: #f3effa; }
+@media (min-width: 701px) {
+  body > header { position: sticky; top: var(--app-safe-top); z-index: 5; }
+}
+@media (max-width: 700px) {
+  .headwrap, .grove-main {
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+  .headwrap { min-height: 54px; gap: 4px; }
+  .headwrap .brand { font-size: 13px; }
+  .headwrap nav {
+    background: #fbf9ff;
+    border: 1px solid var(--line);
+    border-radius: 15px;
+    inset-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+    margin-bottom: 5px;
+    box-shadow: 0 3px 21px #38205a26;
+  }
+  .grove-main { padding-bottom: calc(24px + var(--mobile-nav-height)); }
+  .grove-heading { padding: 12px 13px; border-radius: 15px; margin-bottom: 11px; }
+  .grove-heading h1 { font-size: clamp(22px, 6vw, 30px); }
+  .grove-heading > div { min-width: 0; }
+  .grove-main .phone-list-switch button { min-height: 44px; }
+  .grove-main .cal-modes button { min-height: 40px; }
+}
+@media (max-width: 360px) {
+  .headwrap .header-tools button { padding-inline: 5px; }
+  .grove-progress-track { display: none; }
+}
+/* One scroll region keeps the dates, any-time row, and hour columns aligned. */
+.grove-main .calendar { border-radius: 13px; isolation: isolate; }
+.grove-main .cal-scroll {
+  overflow: auto;
+  overscroll-behavior: auto;
+  scrollbar-width: thin;
+  max-height: min(67dvh, 650px);
+}
+.grove-main .cal-scroll:focus-visible { outline: 2px solid var(--grove-accent); outline-offset: -2px; }
+.grove-main .cal-head { position: sticky; top: 0; z-index: 4; }
+.grove-main .cal-head .cal-gutter,
+.grove-main .cal-allday .cal-gutter,
+.grove-main .cal-times {
+  position: sticky;
+  left: 0;
+  background: #fbf9ff;
+  z-index: 3;
+}
+.grove-main .calendar-week .cal-event { font-size: 11px; }
+.grove-main .calendar-week .cal-day-name { min-height: 48px; }
+.grove-main .cal-swipe-note { display: none; }
+@media (max-width: 950px) {
+  .grove-main .calendar-week .cal-canvas { min-width: calc(var(--gutter) + 7 * 94px); }
+  .grove-main .calendar-week .cal-swipe-note {
+    display: block;
+    background: #f7f2ff;
+    color: var(--grove-accent-strong);
+    border-bottom: 1px solid var(--line);
+    padding: 7px 10px;
+    font-size: 11px;
+  }
+}
+@media (min-width: 1000px) {
+  .headwrap, .grove-main {
+    width: 100%;
+    max-width: none;
+    padding-inline: clamp(22px, 2.25vw, 48px);
+  }
+  .grove-main .columns {
+    grid-template-columns: minmax(0, 2.7fr) minmax(300px, 1fr);
+  }
+  .grove-main[data-section="Goal Map"] .goal-map { max-width: 1240px; }
+}
+@media (min-width: 1000px) {
+  .grove-main .quick-add.card {
+    width: min(100%, 490px);
+    transition: width 180ms ease-out;
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px 11px;
+    padding: 6px 9px 6px 12px;
+    border-radius: 11px;
+    box-shadow: none;
+  }
+  .grove-main .quick-add[data-expanded="true"] { width: min(100%, 715px); }
+  .grove-main .quick-add > .row { display: contents; }
+  .grove-main .quick-add label { white-space: nowrap; }
+  .grove-main .quick-add .quick-inbox {
+    border-radius: 7px;
+    padding-inline: 7px;
+    background: var(--violet-soft);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .grove-main .quick-add-controls input,
+  .grove-main .quick-add-controls button { min-height: 36px; }
+  .grove-main .quick-add .quick-error { grid-column: 1 / -1; }
+  .grove-main #quick-task-hint {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grove-main .quick-add.card { transition: none; }
+}

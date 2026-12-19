@@ -3174,29 +3174,34 @@ button.cal-day-name[aria-current="date"]:hover strong {
 
 /* Compact Planner: the date lives in the Schedule card, and Add habit or task
    sits beside Quick add task, so no separate header takes up space. */
-.quick-add .row {
+.planner-top {
+  display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
 }
-.quick-add .quick-new {
-  margin-left: auto;
-  min-height: 40px;
+.planner-top .quick-add.card {
+  flex: 0 1 auto;
+  margin-bottom: 0;
 }
-.quick-add .quick-inbox {
-  margin-left: 6px;
+@media (max-width: 999px) {
+  .planner-top .quick-add.card {
+    flex: 1 1 100%;
+  }
 }
-main {
-  max-width: none;
+.planner-top .quick-new {
+  min-height: 44px;
+  white-space: nowrap;
 }
-@media (min-width: 701px) {
-  main {
-    padding-inline: clamp(16px, 2.5vw, 40px);
+@media (max-width: 700px) {
+  .planner-top .quick-new {
+    flex: 1 1 100%;
   }
 }
 
 /* Goal Map: use the width, and show each area's target and activities. */
-.goal-map {
-  max-width: none;
-}
 .goal-map-body {
   display: grid;
   gap: 12px;
@@ -3221,11 +3226,5 @@ main {
   }
   .goal-map-body[data-layout="cards"] .goal-map-cards {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-@media (max-width: 700px) {
-  .quick-add .quick-new {
-    flex: 1 1 100%;
-    margin-left: 0;
   }
 }

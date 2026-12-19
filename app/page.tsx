@@ -1530,7 +1530,7 @@ export default function App() {
           </div>
         </div>
       </header>
-      <main>
+      <main className="grove-main" data-section={tab}>
         {snapshot.pending.length > 0 && (
           <section className="sync-queue" aria-label="Check-in sync">
             {snapshot.pending.some((item) => !item.error) && (
@@ -1548,7 +1548,7 @@ export default function App() {
             ))}
           </section>
         )}
-        {tab !== "Planner" && <div className="page-head">
+        {tab !== "Planner" && <div className="page-head grove-heading">
           <div>
             {tab !== "Goal Map" && <div className="eyebrow">
               <span className="date-line" />
@@ -1577,6 +1577,7 @@ export default function App() {
           </div>
           {tab !== "Goal Map" && <button
             className="primary"
+            aria-label={tab === "Analytics" ? "Export Excel" : "Add habit or task"}
             onClick={() => (tab === "Analytics" ? exportExcel() : newDraft(
               view === "Inbox" ? { repeat: "Once", start: "" } :
               view === "Tasks" ? { repeat: "Once" } : undefined,
@@ -1584,7 +1585,8 @@ export default function App() {
             disabled={exporting || busy}
           >
             {tab === "Analytics" ? <Download size={17} /> : <Plus size={18} />}{" "}
-            {tab === "Analytics" ? "Export Excel" : "Add habit or task"}
+            <span className="desktop-label">{tab === "Analytics" ? "Export Excel" : "Add habit or task"}</span>
+            <span className="phone-label" aria-hidden="true">{tab === "Analytics" ? "Export" : "Add"}</span>
           </button>}
         </div>}
         {error && (
@@ -1597,41 +1599,43 @@ export default function App() {
         )}
         {tab === "Planner" && (
           <>
-            <form className="quick-add card" onSubmit={captureTask}>
-              <div className="row">
-                <label htmlFor="quick-task">Quick add task</label>
-                <a className="quick-inbox" href="#habit-schedule" onClick={() => setView("Inbox")}>
-                  <Inbox size={15} aria-hidden="true" /> Inbox ({inbox.length})
-                </a>
-                <button
-                  type="button"
-                  className="primary small quick-new"
-                  disabled={busy}
-                  onClick={() => newDraft(
-                    view === "Inbox" ? { repeat: "Once", start: "" } :
-                    view === "Tasks" ? { repeat: "Once" } : undefined,
-                  )}
-                >
-                  <Plus size={16} aria-hidden="true" /> Add habit or task
-                </button>
-              </div>
-              <div className="quick-add-controls">
-                <input
-                  id="quick-task"
-                  aria-describedby="quick-task-hint"
-                  placeholder="e.g. Renew insurance Friday at 6 PM"
-                  value={quickText}
-                  maxLength={1300}
-                  onChange={(e) => writeQuickTask(e.target.value)}
-                />
-                <MicButton onText={writeQuickTask} notice={setToast} />
-                <button className="primary" disabled={busy || !quickText.trim()}>
-                  Add task
-                </button>
-              </div>
-              <small id="quick-task-hint">No date? Save to Inbox. Add details with “note: …”.</small>
-              {quickError && <p className="quick-error" role="alert">{quickError}</p>}
-            </form>
+            <div className="planner-top">
+              <form className="quick-add card" data-expanded={Boolean(quickText.trim())} onSubmit={captureTask}>
+                <div className="row">
+                  <label htmlFor="quick-task">Quick add task</label>
+                  <a className="quick-inbox" href="#habit-schedule" onClick={() => setView("Inbox")}>
+                    <Inbox size={15} aria-hidden="true" /> Inbox ({inbox.length})
+                  </a>
+                </div>
+                <div className="quick-add-controls">
+                  <input
+                    id="quick-task"
+                    aria-describedby="quick-task-hint"
+                    placeholder="e.g. Renew insurance Friday at 6 PM"
+                    value={quickText}
+                    maxLength={1300}
+                    onChange={(e) => writeQuickTask(e.target.value)}
+                  />
+                  <MicButton onText={writeQuickTask} notice={setToast} />
+                  <button className="primary" disabled={busy || !quickText.trim()}>
+                    Add task
+                  </button>
+                </div>
+                <small id="quick-task-hint">No date? Save to Inbox. Add details with “note: …”.</small>
+                {quickError && <p className="quick-error" role="alert">{quickError}</p>}
+              </form>
+              <button
+                type="button"
+                className="primary small quick-new"
+                disabled={busy}
+                onClick={() => newDraft(
+                  view === "Inbox" ? { repeat: "Once", start: "" } :
+                  view === "Tasks" ? { repeat: "Once" } : undefined,
+                )}
+              >
+                <Plus size={16} aria-hidden="true" /> Add habit or task
+              </button>
+            </div>
             {upNext && (
               <section className="up-next" aria-label="Up next">
                 <TimelineBadge row={upNext} />
@@ -1673,6 +1677,9 @@ export default function App() {
                   </span>
                 )}
                 <span><strong>{done} / {scheduled.length}</strong> completed</span>
+                <span className="grove-progress-track" aria-hidden="true">
+                  <span style={{ width: `${scheduled.length ? Math.min(100, Math.round(done * 100 / scheduled.length)) : 0}%` }} />
+                </span>
               </span>
               <a className={overdue ? "overdue-shortcut" : "desktop-label"} href="#check-ins">
                 <MessageCircle size={16} aria-hidden="true" />
