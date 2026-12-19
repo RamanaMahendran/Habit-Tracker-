@@ -44,6 +44,7 @@ import {
   RefreshCw,
   type LucideIcon,
   NotebookPen,
+  Flame,
 } from "lucide-react";
 import {
   categories,
@@ -116,6 +117,7 @@ import { isMinuteUnit, isWalkingHabit } from "@/components/walking-performance";
 import { DAILY_STEP_TARGET, isStepUnit } from "@/lib/steps";
 import { savedHealth } from "@/lib/health-log";
 import { RatingChart } from "@/components/rating-chart";
+import { habitStreaks, weekTotals } from "@/lib/streaks";
 
 const tabs: { name: string; icon: LucideIcon }[] = [
   { name: "Planner", icon: CalendarDays },
@@ -960,6 +962,12 @@ export default function App() {
         : [],
     [tab, readRows, bounds.start, bounds.end],
   );
+  // Streaks look back 120 days, and the week recap compares this week with last week.
+  const streakInfo = useMemo(() => {
+    if (tab !== "Analytics") return null;
+    const rows = readRows(moveDay(today, -120), today);
+    return { streaks: habitStreaks(rows, today), ...weekTotals(rows, today) };
+  }, [tab, readRows, today]);
   const goalCards = useMemo(
     () => tab !== "Analytics" ? [] : goalAreas.flatMap((name) => {
       const goal = goalMap.get(name);
@@ -2326,6 +2334,45 @@ export default function App() {
                 );
               })}
             </div>
+            {streakInfo && (streakInfo.streaks.length > 0 || streakInfo.thisWeek.total > 0) && (
+              <section className="card streaks" aria-label="Streaks and this week">
+                {(() => {
+                  const { thisWeek, lastWeek, streaks } = streakInfo;
+                  const pct = (w: { done: number; total: number }) => (w.total ? Math.round((w.done * 100) / w.total) : 0);
+                  const diff = pct(thisWeek) - pct(lastWeek);
+                  return (
+                    <>
+                      <div className="row streaks-head">
+                        <h2><Flame size={16} aria-hidden="true" /> This week</h2>
+                        <span className="streaks-week">
+                          <strong>{pct(thisWeek)}%</strong> done · {thisWeek.done}/{thisWeek.total} check-ins
+                          {lastWeek.total > 0 && (
+                            <small>
+                              {" "}· last week {pct(lastWeek)}%
+                              {diff !== 0 && (diff > 0 ? " · up " + diff : " · down " + -diff) + (diff !== 0 ? " points" : "")}
+                            </small>
+                          )}
+                        </span>
+                      </div>
+                      {streaks.length > 0 ? (
+                        <ul className="streak-list">
+                          {streaks.slice(0, 8).map((streak) => (
+                            <li key={streak.id} data-category={streak.category} data-zero={streak.current === 0 || undefined}>
+                              <b>{streak.current}</b>
+                              <span>{streak.current === 1 ? "day" : "days"}</span>
+                              <em>{streak.title}</em>
+                              <small>best {streak.best}</small>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="empty">Finish a habit on two days in a row to start a streak.</p>
+                      )}
+                    </>
+                  );
+                })()}
+              </section>
+            )}
             <section className="card goal-progress" aria-label="Goal progress">
               <div className="row goal-progress-head">
                 <h2><Target size={16} aria-hidden="true" /> {goalMapYear} goals</h2>
