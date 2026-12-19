@@ -32,6 +32,7 @@ import {
   Inbox,
   CalendarPlus,
   Download,
+  SkipForward,
   ChevronDown,
   ChevronUp,
   Target,
@@ -82,6 +83,7 @@ import {
 import { ProgressDashboard } from "@/components/daily-progress";
 import { GoalMap } from "@/components/goal-map";
 import { CalendarView } from "@/components/calendar-view";
+import { AgendaView, MonthView } from "@/components/calendar-month";
 import { countGoalCheckIns, goalAreas, goalMapEnd, goalMapStart, goalMapYear, readGoalMap, type GoalArea, type GoalMapChange } from "@/lib/goal-map";
 import { AndroidUpdate } from "@/components/android-update";
 import { classification, topics } from "@/lib/categories";
@@ -114,6 +116,8 @@ const tabs: { name: string; icon: LucideIcon }[] = [
   { name: "Goal Map", icon: Sprout },
   { name: "Analytics", icon: ChartNoAxesColumnIncreasing },
 ];
+type CalendarMode = "Day" | "Week" | "Month" | "Agenda";
+const calendarModes: CalendarMode[] = ["Day", "Week", "Month", "Agenda"];
 const plannerViews = ["Calendar", "Scheduled", "All habits", "Tasks", "Inbox"] as const;
 type PlannerView = (typeof plannerViews)[number];
 const icons: Record<string, typeof Leaf> = {
@@ -719,7 +723,8 @@ export default function App() {
     [day, setDay] = useState(indiaDay),
     [now, setNow] = useState(() => new Date()),
     [view, setView] = useState<PlannerView>("Calendar"),
-    [calendarMode, setCalendarMode] = useState<"Day" | "Week">("Day"),
+    [calendarMode, setCalendarMode] = useState<CalendarMode>("Day"),
+    [skipAsk, setSkipAsk] = useState(false),
     [calendarOpen, setCalendarOpen] = useState<string | null>(null),
     [draft, setDraft] = useState<Habit | null>(null),
     [draftGoal, setDraftGoal] = useState<GoalArea | null>(null),
@@ -992,6 +997,7 @@ export default function App() {
       payload: change,
     };
   }
+  const skipConfirmed = useRef(false);
   function canPostpone(row: Row) {
     return row.status === "Pending" && isTask(row) &&
       openTasks.some((task) => task.id === row.id && task.day === row.day) &&
@@ -1001,6 +1007,7 @@ export default function App() {
     if (canPostpone(row)) {
       setLaterDate(null);
       setLaterFailed(false);
+      setSkipAsk(false);
       setTaskActions({ id: row.id, day: row.day });
     } else {
       edit(journal.current.find((item) => item.id === row.id) || row);
@@ -1011,6 +1018,7 @@ export default function App() {
     setLaterFailed(false);
     if (await save([{ ...planChange(laterTask), postponeTo: date }])) {
       setTaskActions(null);
+      setSkipAsk(false);
       setToast("Moved to " + displayDay(date, { weekday: "short", day: "numeric", month: "short" }));
     } else {
       setLaterFailed(true);
@@ -1023,6 +1031,15 @@ export default function App() {
     actualTime?: string,
     measurement?: Measurement | null,
   ) {
+    // Skipping a one-time task drops it, so offer to move it to another day first.
+    if (status === "Skipped" && !skipConfirmed.current && canPostpone(r)) {
+      setLaterDate(null);
+      setLaterFailed(false);
+      setSkipAsk(true);
+      setTaskActions({ id: r.id, day: r.day });
+      return false;
+    }
+    skipConfirmed.current = false;
     if (status === "Done" && ((r.rolling && !actualTime) || (r.goal && measurement === undefined))) {
       setRecordError("");
       setRecord({
@@ -1468,12 +1485,31 @@ export default function App() {
       ))}
     </div>
   );
+  const stepCalendar = (direction: 1 | -1) => {
+    const mode = view === "Calendar" ? calendarMode : "Week";
+    if (mode === "Month") {
+      const date = dateObj(day);
+      date.setUTCMonth(date.getUTCMonth() + direction, 1);
+      const next = date.toISOString().slice(0, 10);
+      setDay(next.slice(0, 7) === today.slice(0, 7) ? today : next);
+    } else {
+      setDay(moveDay(day, direction * { Day: 1, Week: 7, Agenda: 14 }[mode]));
+    }
+  };
+  const calendarRange = view !== "Calendar" ? "" : {
+    Day: displayDay(day, { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
+    Week: displayDay(monday, { day: "numeric", month: "short" }) + " – " +
+      displayDay(moveDay(monday, 6), { day: "numeric", month: "short", year: "numeric" }),
+    Month: displayDay(day, { month: "long", year: "numeric" }),
+    Agenda: displayDay(day, { day: "numeric", month: "short" }) + " – " +
+      displayDay(moveDay(day, 13), { day: "numeric", month: "short", year: "numeric" }),
+  }[calendarMode];
   const weekControls = (
     <div className="week-controls">
       <button
         className="iconbtn"
-        aria-label="Previous week"
-        onClick={() => setDay(moveDay(day, -7))}
+        aria-label="Previous"
+        onClick={() => stepCalendar(-1)}
       >
         <ChevronLeft size={17} />
       </button>
@@ -1482,13 +1518,51 @@ export default function App() {
       </button>
       <button
         className="iconbtn"
-        aria-label="Next week"
-        onClick={() => setDay(moveDay(day, 7))}
+        aria-label="Next"
+        onClick={() => stepCalendar(1)}
       >
         <ChevronRight size={17} />
       </button>
     </div>
   );
+  // Reschedules a one-time task by dragging it to another time or day.
+  async function moveTask(row: Row, newDay: string, newTime: string) {
+    const plan = journal.current.find((item) => item.id === row.id);
+    if (!plan || busy || (plan.start === newDay && plan.time === newTime)) return;
+    if (newDay < today) {
+      setToast("Choose today or a later day.");
+      return;
+    }
+    if (await save([planChange({ ...plan, start: newDay, time: newTime })]))
+      setToast("Moved to " + displayDay(newDay, { weekday: "short", day: "numeric", month: "short" }) + " · " + displayTime(newTime));
+  }
+  function canDrag(row: Row) {
+    const plan = journal.current.find((item) => item.id === row.id);
+    return canPostpone(row) && !!plan && !plan.reviewPreviousDay && !plan.inDay && !plan.rolling && !!row.time;
+  }
+  // Calendar shortcuts: d w m a switch views, t is today, j and k (or the arrows) move, c adds a task.
+  const calendarKeys = useRef<(event: KeyboardEvent) => void>(() => {});
+  useEffect(() => {
+    calendarKeys.current = (event) => {
+      if (tab !== "Planner" || view !== "Calendar" || event.metaKey || event.ctrlKey || event.altKey) return;
+      if ((event.target as HTMLElement | null)?.closest("input, textarea, select, [contenteditable]") ||
+          document.querySelector("dialog[open]")) return;
+      const key = event.key.toLowerCase();
+      const modes: Record<string, CalendarMode> = { d: "Day", w: "Week", m: "Month", a: "Agenda" };
+      if (modes[key]) setCalendarMode(modes[key]);
+      else if (key === "t") setDay(today);
+      else if (key === "j" || key === "n" || key === "arrowright") stepCalendar(1);
+      else if (key === "k" || key === "p" || key === "arrowleft") stepCalendar(-1);
+      else if (key === "c") newDraft({ repeat: "Once", start: day < today ? today : day });
+      else return;
+      event.preventDefault();
+    };
+  });
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => calendarKeys.current(event);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const iconTitle = (Icon: typeof Leaf, label: string) => (
     <span className="eyebrow">
       <Icon size={15} />
@@ -1708,9 +1782,8 @@ export default function App() {
                 {(view === "Scheduled" || (view === "Calendar" && calendarMode === "Day")) && week}
                 <div className="row listhead">
                   <h3>
-                    {view === "Calendar" && calendarMode === "Week"
-                      ? displayDay(monday, { day: "numeric", month: "short" }) + " – " +
-                        displayDay(moveDay(monday, 6), { day: "numeric", month: "short" })
+                    {view === "Calendar" && calendarMode !== "Day"
+                      ? calendarRange
                       : view !== "Scheduled" && view !== "Calendar"
                       ? view
                       : day === today
@@ -1732,23 +1805,36 @@ export default function App() {
                 {view === "Calendar" ? (
                   <>
                     <div className="cal-modes" role="group" aria-label="Calendar range">
-                      {(["Day", "Week"] as const).map((mode) => (
+                      {calendarModes.map((mode) => (
                         <button key={mode} aria-pressed={calendarMode === mode} onClick={() => setCalendarMode(mode)}>
                           {mode}
                         </button>
                       ))}
                     </div>
-                    <CalendarView
-                      days={calendarMode === "Week" ? Array.from({ length: 7 }, (_, i) => moveDay(monday, i)) : [day]}
-                      rowsFor={journal.checkIns}
-                      today={today}
-                      now={now}
-                      onOpen={(row) => setCalendarOpen(`${row.id}|${row.day}|${row.slot}`)}
-                      onPickDay={(picked) => {
+                    {(() => {
+                      const open = (row: Row) => setCalendarOpen(`${row.id}|${row.day}|${row.slot}`);
+                      const pick = (picked: string) => {
                         setDay(picked);
                         setCalendarMode("Day");
-                      }}
-                    />
+                      };
+                      if (calendarMode === "Month")
+                        return <MonthView anchor={day} rowsFor={journal.checkIns} today={today} now={now} onPickDay={pick} onOpen={open} />;
+                      if (calendarMode === "Agenda")
+                        return <AgendaView start={day} count={14} rowsFor={journal.checkIns} today={today} now={now} onPickDay={pick} onOpen={open} />;
+                      return (
+                        <CalendarView
+                          days={calendarMode === "Week" ? Array.from({ length: 7 }, (_, i) => moveDay(monday, i)) : [day]}
+                          rowsFor={journal.checkIns}
+                          today={today}
+                          now={now}
+                          onOpen={open}
+                          onPickDay={pick}
+                          onCreate={(slotDay, time) => newDraft({ repeat: "Once", start: slotDay, time })}
+                          canMove={canDrag}
+                          onMove={(row, slotDay, time) => void moveTask(row, slotDay, time)}
+                        />
+                      );
+                    })()}
                     {state === "Cloud synced" && !journal.current.some((h) => !h.archived) && (
                       <p className="empty">Nothing planned yet. Use <b>Add habit or task</b> to fill your calendar.</p>
                     )}
@@ -2359,6 +2445,19 @@ export default function App() {
                 Skip
               </button>
             )}
+            {canPostpone(calendarRow) && (
+              <button
+                className="secondary"
+                disabled={busy}
+                onClick={() => {
+                  const row = calendarRow;
+                  setCalendarOpen(null);
+                  openPlanActions(row);
+                }}
+              >
+                Reschedule
+              </button>
+            )}
             <button className="secondary" onClick={() => setCalendarOpen(null)}>
               Close
             </button>
@@ -2472,17 +2571,21 @@ export default function App() {
         </Modal>
       )}
       {taskActions && (
-        <Modal title={laterTask?.title || "Task options"} close={() => setTaskActions(null)}>
+        <Modal title={laterTask?.title || "Task options"} close={() => { setTaskActions(null); setSkipAsk(false); }}>
           {laterTask ? (
             <div className="task-actions">
-              <button type="button" className="secondary" disabled={busy} onClick={() => {
-                setTaskActions(null);
-                edit(journal.current.find((item) => item.id === laterTask.id) || laterTask);
-              }}>
-                <SquarePen size={15} aria-hidden="true" /> Edit task
-              </button>
+              {skipAsk ? (
+                <p>Skipping drops this one-time task. Do you want to move it to another day instead?</p>
+              ) : (
+                <button type="button" className="secondary" disabled={busy} onClick={() => {
+                  setTaskActions(null);
+                  edit(journal.current.find((item) => item.id === laterTask.id) || laterTask);
+                }}>
+                  <SquarePen size={15} aria-hidden="true" /> Edit task
+                </button>
+              )}
               <section aria-label="Later">
-                <h3>Later</h3>
+                <h3>{skipAsk ? "Reschedule" : "Later"}</h3>
                 <div className="later-actions">
                   <button type="button" className="secondary" disabled={busy} onClick={() => void postpone(laterMin)}>
                     {laterMin === tomorrow ? "Tomorrow" : displayDay(laterMin, { weekday: "short", day: "numeric", month: "short" })}
@@ -2502,6 +2605,16 @@ export default function App() {
                 )}
                 {laterFailed && <p role="alert">{error || "Could not move this task. Try again."}</p>}
               </section>
+              {skipAsk && (
+                <button type="button" className="secondary" disabled={busy} onClick={() => {
+                  skipConfirmed.current = true;
+                  setSkipAsk(false);
+                  setTaskActions(null);
+                  void mark(laterTask, "Skipped");
+                }}>
+                  <SkipForward size={15} aria-hidden="true" /> Skip anyway
+                </button>
+              )}
             </div>
           ) : <p>This task has changed.</p>}
         </Modal>
