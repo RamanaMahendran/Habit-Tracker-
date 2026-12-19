@@ -33,7 +33,17 @@ export type Habit = {
   rolling?: boolean;
   reviewPreviousDay?: boolean;
   checkInStyle?: "watched-missed";
+  /** Length of the block on the calendar, in minutes. Not set means the default. */
+  duration?: number;
 };
+export const DEFAULT_DURATION = 30;
+export const durationChoices = [15, 30, 45, 60, 90, 120, 180, 240, 360, 480];
+export const validDuration = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 15 && value <= 720 && value % 15 === 0;
+export function durationLabel(minutes: number) {
+  const hours = Math.floor(minutes / 60), rest = minutes % 60;
+  return (hours ? hours + " h" : "") + (hours && rest ? " " : "") + (rest ? rest + " min" : "");
+}
 export const isTask = (item: Pick<Habit, "repeat">) => item.repeat === "Once";
 export const isInboxTask = (item: Pick<Habit, "repeat" | "start">) =>
   isTask(item) && item.start === "";

@@ -67,6 +67,9 @@ import {
   isOverdue,
   advanceReminderAt,
   reminderDay,
+  DEFAULT_DURATION,
+  durationChoices,
+  durationLabel,
   type Row,
   type Habit,
 } from "@/lib/habits";
@@ -320,6 +323,20 @@ function Fields({
           />
         </label>
       </div>
+      {!!h.time && !h.inDay && !h.reviewPreviousDay && (
+        <label>
+          Length on the calendar
+          <select
+            value={h.duration ?? ""}
+            onChange={(e) => change({ ...h, duration: e.target.value ? Number(e.target.value) : undefined })}
+          >
+            <option value="">Default ({durationLabel(DEFAULT_DURATION)})</option>
+            {durationChoices.map((choice) => (
+              <option key={choice} value={choice}>{durationLabel(choice)}</option>
+            ))}
+          </select>
+        </label>
+      )}
       {allowInbox && isInboxTask(h) && <small className="inbox-hint">Without a date, this task stays in your Inbox.</small>}
       {!task && (
         <label>
@@ -1536,6 +1553,19 @@ export default function App() {
     if (await save([planChange({ ...plan, start: newDay, time: newTime })]))
       setToast("Moved to " + displayDay(newDay, { weekday: "short", day: "numeric", month: "short" }) + " · " + displayTime(newTime));
   }
+  // Stretches or shortens a block by dragging its bottom edge. A habit keeps its new
+  // length from today on, so earlier days are unchanged.
+  async function resizeBlock(row: Row, duration: number) {
+    const plan = journal.current.find((item) => item.id === row.id);
+    if (!plan || busy || (plan.duration ?? DEFAULT_DURATION) === duration) return;
+    if (await save([planChange({ ...plan, duration })]))
+      setToast(row.title + " · " + durationLabel(duration));
+  }
+  function canResize(row: Row) {
+    const plan = journal.current.find((item) => item.id === row.id);
+    if (!plan || plan.reviewPreviousDay || plan.inDay || plan.rolling || !row.time || row.status !== "Pending") return false;
+    return isTask(row) ? canPostpone(row) : row.day >= today;
+  }
   function canDrag(row: Row) {
     const plan = journal.current.find((item) => item.id === row.id);
     return canPostpone(row) && !!plan && !plan.reviewPreviousDay && !plan.inDay && !plan.rolling && !!row.time;
@@ -1831,6 +1861,8 @@ export default function App() {
                           onPickDay={pick}
                           onCreate={(slotDay, time) => newDraft({ repeat: "Once", start: slotDay, time })}
                           canMove={canDrag}
+                          canResize={canResize}
+                          onResize={(row, duration) => void resizeBlock(row, duration)}
                           onMove={(row, slotDay, time) => void moveTask(row, slotDay, time)}
                         />
                       );
