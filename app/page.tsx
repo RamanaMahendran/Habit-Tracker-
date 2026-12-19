@@ -752,6 +752,7 @@ export default function App() {
     [view, setView] = useState<PlannerView>("Calendar"),
     [calendarMode, setCalendarMode] = useState<CalendarMode>("Day"),
     [skipAsk, setSkipAsk] = useState(false),
+    [habitMove, setHabitMove] = useState<{ row: Row; time: string } | null>(null),
     [logAsk, setLogAsk] = useState<Row | null>(null),
     [logLearned, setLogLearned] = useState(""),
     [logNext, setLogNext] = useState(""),
@@ -1606,16 +1607,34 @@ export default function App() {
       </button>
     </div>
   );
-  // Reschedules a one-time task by dragging it to another time or day.
-  async function moveTask(row: Row, newDay: string, newTime: string) {
+  // Moves a block. A one-time task can go to another day or time. A habit repeats, so it
+  // only changes its time, from the day it is moved on.
+  async function moveBlock(row: Row, newDay: string, newTime: string, confirmed = false) {
     const plan = journal.current.find((item) => item.id === row.id);
-    if (!plan || busy || (plan.start === newDay && plan.time === newTime)) return;
-    if (newDay < today) {
-      setToast("Choose today or a later day.");
+    if (!plan || busy) return;
+    if (isTask(plan)) {
+      if (plan.start === newDay && plan.time === newTime) return;
+      if (newDay < today) {
+        setToast("Choose today or a later day.");
+        return;
+      }
+      if (await save([planChange({ ...plan, start: newDay, time: newTime })]))
+        setToast("Moved to " + displayDay(newDay, { weekday: "short", day: "numeric", month: "short" }) + " · " + displayTime(newTime));
       return;
     }
-    if (await save([planChange({ ...plan, start: newDay, time: newTime })]))
-      setToast("Moved to " + displayDay(newDay, { weekday: "short", day: "numeric", month: "short" }) + " · " + displayTime(newTime));
+    if (newDay !== row.day) {
+      setToast("A habit repeats, so it can only change its time. Move it up or down within the day.");
+      return;
+    }
+    if (plan.time === newTime) return;
+    if (!confirmed) {
+      setHabitMove({ row, time: newTime });
+      return;
+    }
+    if (await save([planChange({ ...plan, time: newTime })])) {
+      setHabitMove(null);
+      setToast(row.title + " is now at " + displayTime(newTime) + " from today on");
+    }
   }
   // Stretches or shortens a block by dragging its bottom edge. A habit keeps its new
   // length from today on, so earlier days are unchanged.
@@ -1626,13 +1645,12 @@ export default function App() {
       setToast(row.title + " · " + durationLabel(duration));
   }
   function canResize(row: Row) {
-    const plan = journal.current.find((item) => item.id === row.id);
-    if (!plan || plan.reviewPreviousDay || plan.inDay || plan.rolling || !row.time || row.status !== "Pending") return false;
-    return isTask(row) ? canPostpone(row) : row.day >= today;
+    return canDrag(row);
   }
   function canDrag(row: Row) {
     const plan = journal.current.find((item) => item.id === row.id);
-    return canPostpone(row) && !!plan && !plan.reviewPreviousDay && !plan.inDay && !plan.rolling && !!row.time;
+    if (!plan || plan.reviewPreviousDay || plan.inDay || plan.rolling || !row.time || row.status !== "Pending") return false;
+    return isTask(row) ? canPostpone(row) : row.day >= today;
   }
   // Calendar shortcuts: d w m a switch views, t is today, j and k (or the arrows) move, c adds a task.
   const calendarKeys = useRef<(event: KeyboardEvent) => void>(() => {});
@@ -1927,7 +1945,7 @@ export default function App() {
                           canMove={canDrag}
                           canResize={canResize}
                           onResize={(row, duration) => void resizeBlock(row, duration)}
-                          onMove={(row, slotDay, time) => void moveTask(row, slotDay, time)}
+                          onMove={(row, slotDay, time) => void moveBlock(row, slotDay, time)}
                         />
                       );
                     })()}
@@ -2568,6 +2586,30 @@ export default function App() {
             {isTask(calendarRow) ? "Task" : calendarRow.repeat}
           </p>
           {renderScheduledRow(calendarRow)}
+          {canDrag(calendarRow) && (
+            <form
+              className="fields cal-move"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const data = new FormData(event.currentTarget);
+                const row = calendarRow;
+                setCalendarOpen(null);
+                void moveBlock(row, isTask(row) ? String(data.get("date")) : row.day, String(data.get("time")), true);
+              }}
+            >
+              {isTask(calendarRow) && (
+                <label>
+                  Date
+                  <input type="date" name="date" required min={today} defaultValue={calendarRow.day} />
+                </label>
+              )}
+              <label>
+                {isTask(calendarRow) ? "Time" : "Time, from today on"}
+                <input type="time" name="time" required defaultValue={calendarRow.time} />
+              </label>
+              <button className="secondary" disabled={busy}>Move</button>
+            </form>
+          )}
           <div className="row cal-detail-actions">
             {calendarRow.checkInStyle !== "watched-missed" && calendarRow.status !== "Skipped" && (
               <button
@@ -2705,6 +2747,21 @@ export default function App() {
               Save check-in
             </button>
           </form>
+        </Modal>
+      )}
+      {habitMove && (
+        <Modal title={habitMove.row.title} close={() => setHabitMove(null)}>
+          <p>
+            Change the time to {displayTime(habitMove.time)}? A habit repeats, so every day from today uses the new time.
+            Earlier days stay as they were.
+          </p>
+          <div className="row">
+            <button type="button" className="primary" disabled={busy}
+              onClick={() => void moveBlock(habitMove.row, habitMove.row.day, habitMove.time, true)}>
+              Change time
+            </button>
+            <button type="button" className="secondary" onClick={() => setHabitMove(null)}>Cancel</button>
+          </div>
         </Modal>
       )}
       {logAsk && (
