@@ -252,7 +252,7 @@ public final class MainActivity extends Activity {
                 request.reply(WalkingHealth.read(this, start, end)
                     .put("historySupported", historySupported), null);
             } catch (Exception error) {
-                request.reply(null, "Could not read walking workouts. Check Habit Grove’s read permissions in Health Connect.");
+                request.reply(null, "Could not read walking workouts. Check Steps’ read permissions in Health Connect.");
             }
         });
     }

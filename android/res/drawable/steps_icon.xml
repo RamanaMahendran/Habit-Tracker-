@@ -1,0 +1,5 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/steps_background" />
+    <foreground android:drawable="@drawable/steps_foreground" />
+    <monochrome android:drawable="@drawable/steps_monochrome" />
+</adaptive-icon>

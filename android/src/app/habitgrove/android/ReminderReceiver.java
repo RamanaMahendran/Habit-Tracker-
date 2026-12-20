@@ -126,9 +126,9 @@ public final class ReminderReceiver extends BroadcastReceiver {
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification notification = new Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.notification)
-            .setContentTitle(isTest ? "Habit Grove test" : "Habit Grove reminder")
+            .setContentTitle(isTest ? "Steps test" : "Steps reminder")
             .setContentText(isTest ? "Your Android reminder sound and vibration are enabled."
-                : "Open Habit Grove to view your check-ins.")
+                : "Open Steps to view your check-ins.")
             .setCategory(Notification.CATEGORY_REMINDER)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setContentIntent(link)

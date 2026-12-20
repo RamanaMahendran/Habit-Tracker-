@@ -19,7 +19,7 @@ export type WalkingReport = {
   historyLimited: boolean;
   historySupported?: boolean;
   includesDuration?: boolean;
-  // Sent by Habit Grove Health 1.3 and newer.
+  // Sent by the Android app (Steps for Android 1.3, now Steps for Android) and newer.
   includesSteps?: boolean;
   stepsAccess?: boolean;
   steps?: StepDay[];
@@ -146,7 +146,7 @@ export function WalkingPerformance({
         )}
       </div>
       {!android && !report ? (
-        <small>Open Habit Grove Health on Android to see measurements from Health Connect.</small>
+        <small>Open Steps for Android on Android to see measurements from Health Connect.</small>
       ) : busy ? (
         <p role="status">Reading walking workouts…</p>
       ) : error ? (
@@ -171,7 +171,7 @@ export function WalkingPerformance({
               </div>
             </dl>
           )}
-          {!report.includesDuration && <small>Install Habit Grove Health from Updates to read walking minutes automatically.</small>}
+          {!report.includesDuration && <small>Install Steps for Android from Updates to read walking minutes automatically.</small>}
           {report.historyLimited && (
             <p>
               Older dates require Health Connect history access.{" "}
