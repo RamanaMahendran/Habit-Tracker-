@@ -43,7 +43,42 @@ export type Habit = {
   doing?: boolean;
   /** Small steps of a one-time task. The Board card shows how many are done. */
   steps?: TaskStep[];
+  /** Learning: minutes of practice a day, next to the goal's minutes of learning. */
+  practise?: number;
+  /** Learning: what a practice note should cover, such as "entry, exit, why, lesson". */
+  prompt?: string;
+  /** Follow-ups: how often it comes round again, counted from the last time, and its history. */
+  followUp?: FollowUp;
 };
+export type FollowUp = {
+  every?: { n: number; unit: "day" | "week" | "month" };
+  log?: { day: string; note?: string }[];
+};
+export const FOLLOW_UP_LOG_LIMIT = 40;
+export const FOLLOW_UP_NOTE_LIMIT = 200;
+export const PROMPT_LIMIT = 120;
+export const validFollowUp = (value: unknown): value is FollowUp => {
+  if (!value || typeof value !== "object") return false;
+  const f = value as FollowUp;
+  if (f.every !== undefined && (!f.every || !Number.isInteger(f.every.n) || f.every.n < 1 || f.every.n > 36 ||
+      !["day", "week", "month"].includes(f.every.unit))) return false;
+  if (f.log !== undefined && (!Array.isArray(f.log) || f.log.length > FOLLOW_UP_LOG_LIMIT ||
+      f.log.some((entry) => !entry || typeof entry.day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(entry.day) ||
+        (entry.note !== undefined && (typeof entry.note !== "string" || entry.note.length > FOLLOW_UP_NOTE_LIMIT))))) return false;
+  return true;
+};
+// The next time after a day, for a follow-up that repeats.
+export function nextFollowUp(day: string, every: NonNullable<FollowUp["every"]>) {
+  if (every.unit !== "month") return moveDay(day, every.n * (every.unit === "week" ? 7 : 1));
+  const date = dateObj(day), target = date.getUTCMonth() + every.n;
+  date.setUTCDate(1);
+  date.setUTCMonth(target);
+  const last = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+  date.setUTCDate(Math.min(dateObj(day).getUTCDate(), last));
+  return date.toISOString().slice(0, 10);
+}
+export const daysBetween = (from: string, to: string) =>
+  Math.round((dateObj(to).getTime() - dateObj(from).getTime()) / 86_400_000);
 export type TaskStep = { text: string; done: boolean };
 export const STEP_LIMIT = 10;
 export const STEP_TEXT_LIMIT = 80;
@@ -73,9 +108,22 @@ export const isInboxTask = (item: Pick<Habit, "repeat" | "start">) =>
   isTask(item) && item.start === "";
 export const validRating = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 5;
+export type Session = { kind: "learn" | "practise"; minutes: number; note?: string; at?: string };
+export const SESSION_LIMIT = 12;
+export const SESSION_NOTE_LIMIT = 300;
+export const validSessions = (value: unknown): value is Session[] =>
+  Array.isArray(value) && value.length <= SESSION_LIMIT && value.every((session) =>
+    session && typeof session === "object" && (session.kind === "learn" || session.kind === "practise") &&
+    Number.isInteger(session.minutes) && session.minutes >= 0 && session.minutes <= 600 &&
+    (session.note === undefined || (typeof session.note === "string" && session.note.length <= SESSION_NOTE_LIMIT)) &&
+    (session.at === undefined || (typeof session.at === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(session.at))));
 export type CheckIn = {
   status: string;
   note: string;
+  /** Learning: minutes practised that day. */
+  practise?: number;
+  /** Learning: each session logged that day. */
+  sessions?: Session[];
   nextStep?: string;
   /** How the session went, 1 (hard) to 5 (great). Learning log only. */
   rating?: number;
@@ -97,6 +145,8 @@ export type Row = Habit & {
   day: string;
   slot: string;
   note?: string;
+  practised?: number;
+  sessions?: Session[];
   nextStep?: string;
   rating?: number;
   actualTime?: string;
@@ -205,6 +255,8 @@ export function rowsForHabit(
       note: mark?.note,
       nextStep: mark?.nextStep,
       rating: mark?.rating,
+      practised: status === "Done" ? mark?.practise : undefined,
+      sessions: status === "Done" ? mark?.sessions : undefined,
       actualTime: mark?.actualTime,
       measurement: status === "Done" ? mark?.measurement : undefined,
     };

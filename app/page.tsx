@@ -71,6 +71,11 @@ import {
   stepsFromText,
   type Row,
   type Habit,
+  type Session,
+  SESSION_LIMIT,
+  FOLLOW_UP_LOG_LIMIT,
+  nextFollowUp,
+  daysBetween,
 } from "@/lib/habits";
 import { todayTimeline } from "@/lib/today-timeline";
 import { KnowledgeBook } from "@/components/knowledge-book";
@@ -116,6 +121,7 @@ import { TimelineView, type TimelineItem } from "@/components/timeline-view";
 import { BottomBar, GroveSidebar } from "@/components/grove-sidebar";
 import { TodayView, type FollowUpSummary, type GoalProgress } from "@/components/today-view";
 import { FollowUps, type FollowUpItem } from "@/components/follow-ups";
+import { ItemDetail, kindOf } from "@/components/item-detail";
 import { SoundSettings } from "@/components/reminder-sound";
 import { type PlanSlot } from "@/lib/plan-day";
 import type { Reply } from "@/lib/planning-assistant";
@@ -234,9 +240,75 @@ function Fields({
           onChange={(e) => change({ ...h, title: e.target.value })}
         />
       </label>
+      {task && (() => {
+        // A follow-up can come round again, counted from the last time, like a hospital visit.
+        const every = h.followUp?.every;
+        const last = h.followUp?.log?.map((entry) => entry.day).sort().at(-1) ?? "";
+        const today = indiaDay();
+        const setEvery = (next: typeof every) => {
+          const followUp = { ...h.followUp, every: next };
+          if (!next) delete followUp.every;
+          change({ ...h, followUp, ...(next && last ? { start: nextFollowUp(last, next) } : {}) });
+        };
+        return (
+          <div className="followup-fields">
+            <div className="pair">
+              <label>
+                Repeats
+                <select value={every ? every.unit : "once"} onChange={(e) => {
+                  const unit = e.target.value;
+                  setEvery(unit === "once" ? undefined : { n: every?.n ?? (unit === "month" ? 3 : 1), unit: unit as "day" | "week" | "month" });
+                }}>
+                  <option value="once">Once</option>
+                  <option value="day">Every few days</option>
+                  <option value="week">Every few weeks</option>
+                  <option value="month">Every few months</option>
+                </select>
+              </label>
+              {every && (
+                <label>
+                  Every how many {every.unit}s?
+                  <input type="number" min={1} max={36} required value={every.n}
+                    onChange={(e) => setEvery({ ...every, n: Math.max(1, Math.min(36, Math.round(Number(e.target.value) || 1))) })} />
+                </label>
+              )}
+            </div>
+            {every && (
+              <label>
+                Last time (optional)
+                <input type="date" max={today} value={last} onChange={(e) => {
+                  const day = e.target.value;
+                  const log = day ? [...(h.followUp?.log ?? []).filter((entry) => entry.day !== last), { day }] : (h.followUp?.log ?? []).filter((entry) => entry.day !== last);
+                  change({ ...h, followUp: { ...h.followUp, log }, ...(day ? { start: nextFollowUp(day, every) } : {}) });
+                }} />
+              </label>
+            )}
+            {every && last && h.start && (
+              <p className="interval-preview">
+                {daysBetween(last, today)} days since the last time · next on {displayDay(h.start, { day: "numeric", month: "short", year: "numeric" })}
+                {h.start >= today ? ", in " + daysBetween(today, h.start) + " days" : ", overdue by " + daysBetween(h.start, today) + " days"}
+              </p>
+            )}
+          </div>
+        );
+      })()}
+      {!task && wantsLog(h) && (
+        <div className="pair">
+          <label>
+            Practise, minutes a day
+            <input type="number" min={0} max={600} value={h.practise ?? ""} placeholder="0"
+              onChange={(e) => change({ ...h, practise: Math.max(0, Math.min(600, Math.round(Number(e.target.value) || 0))) || undefined })} />
+          </label>
+          <label>
+            A practice note covers (optional)
+            <input maxLength={120} value={h.prompt ?? ""} placeholder="e.g. entry, exit, why, lesson"
+              onChange={(e) => change({ ...h, prompt: e.target.value || undefined })} />
+          </label>
+        </div>
+      )}
       <div className="pair">
         <label>
-          {task ? "Date" : h.reviewPreviousDay ? "First day to track" : "Start date"}
+          {task ? (h.followUp?.every ? "Next time" : "Follow up on") : h.reviewPreviousDay ? "First day to track" : "Start date"}
           <input
             type="date"
             required={!task || !allowInbox}
@@ -688,6 +760,8 @@ export default function App() {
   } = useJournal();
   const [access, setAccess] = useState(false);
   const [chooser, setChooser] = useState(false), [soundOpen, setSoundOpen] = useState(false);
+  // An item's own page, opened from Today or Follow-ups. log opens its session or visit form.
+  const [detail, setDetail] = useState<{ id: string; log?: boolean } | null>(null);
   useEffect(() => {
     if (new URLSearchParams(location.search).get("previous") === "1")
       // Reads browser-only state after hydration, so the server render stays identical.
@@ -931,12 +1005,69 @@ export default function App() {
         : 0,
     },
   };
-  // "I followed up": ask again in three days.
+  // "I followed up": note today and ask again in three days.
   async function followedUp(item: FollowUpItem) {
-    const again = moveDay(today, 3);
-    if (await save([planChange({ ...item.plan, start: again })]))
-      setToast(item.plan.title + " · asking again " + displayDay(again, { weekday: "short", day: "numeric", month: "short" }));
+    await logFollowUp(item.plan, { day: today }, moveDay(today, 3));
   }
+  // Saves a follow-up or visit in the item's history and sets when it comes up next.
+  async function logFollowUp(plan: Habit, entry: { day: string; note?: string }, nextStart: string) {
+    const log = [...(plan.followUp?.log ?? []), entry].slice(-FOLLOW_UP_LOG_LIMIT);
+    const ok = await save([planChange({ ...plan, start: nextStart, followUp: { ...plan.followUp, log } })]);
+    if (ok) setToast(plan.title + " · next " + displayDay(nextStart, { weekday: "short", day: "numeric", month: "short" }));
+    return ok;
+  }
+  async function reschedule(plan: Habit, start: string) {
+    const ok = await save([planChange({ ...plan, start })]);
+    if (ok) setToast(plan.title + " · " + displayDay(start, { weekday: "short", day: "numeric", month: "short" }));
+    return ok;
+  }
+  // Adds a learning session to the day's check-in, keeping earlier sessions and amounts.
+  async function logSession(row: Row, session: Session, nextStep: string) {
+    const before = row.status === "Done" ? row.sessions ?? [] : [];
+    const sessions = [...before, session].slice(-SESSION_LIMIT);
+    const legacy = row.status === "Done" && !before.length ? row.measurement?.value ?? 0 : 0;
+    const learnt = legacy + sessions.filter((item) => item.kind === "learn").reduce((total, item) => total + item.minutes, 0);
+    const practised = sessions.filter((item) => item.kind === "practise").reduce((total, item) => total + item.minutes, 0);
+    const unit = row.goal?.unit;
+    const ok = await save([{
+      uid: crypto.randomUUID(), habit: row.id, kind: "status", day: row.day,
+      payload: {
+        status: "Done",
+        note: row.status === "Done" ? row.note ?? "" : "",
+        slot: row.slot,
+        actualTime: row.actualTime || (row.day === today ? indiaTime() : undefined),
+        sessions,
+        ...(practised ? { practise: practised } : {}),
+        ...(learnt && unit ? { measurement: { value: learnt, unit } } : {}),
+        ...(nextStep || row.nextStep ? { nextStep: nextStep || row.nextStep } : {}),
+        ...(row.rating ? { rating: row.rating } : {}),
+      },
+    }]);
+    if (ok) setToast(row.title + " · " + session.minutes + " min " + (session.kind === "learn" ? "learning" : "practice") + " saved");
+    return ok;
+  }
+  function exportItem(plan: Habit, rows: Row[]) {
+    try {
+      const bytes = workbook(rows, events.filter((entry) => entry.habit === plan.id), [plan]);
+      saveFile(new Uint8Array(bytes).buffer, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        plan.title.replace(/[^\p{L}\p{N} _-]/gu, "").trim().replace(/\s+/g, "-").toLowerCase() + "-" + today + ".xlsx");
+    } catch {
+      setToast("The file could not be created. Please retry.");
+    }
+  }
+  // A goal's amount on one day: Health Connect for walking and steps where it synced.
+  const dayValue = (plan: Habit, history: Row[]) => (date: string) => {
+    const row = history.find((item) => item.day === date && item.status === "Done");
+    const health = healthSaved.get(date);
+    if (plan.goal && isWalkingHabit(plan.title) && isMinuteUnit(plan.goal.unit) && health?.minutes !== undefined) return health.minutes;
+    if (plan.goal && isStepUnit(plan.goal.unit) && health?.steps !== undefined) return health.steps;
+    return row?.measurement?.value ?? 0;
+  };
+  const detailPlan = detail ? journal.current.find((item) => item.id === detail.id) : undefined;
+  const detailHistory = useMemo(
+    () => (detail ? readRows(moveDay(today, -400), today).filter((row) => row.id === detail.id) : []),
+    [detail, readRows, today],
+  );
   // Done. A follow-up dated later, or with no date, moves to today first so today can hold the check-in.
   async function finishFollowUp(item: FollowUpItem) {
     if (item.row && item.row.day <= today) {
@@ -949,8 +1080,6 @@ export default function App() {
       payload: { status: "Done", note: "", slot: "", actualTime: indiaTime() },
     }])) setToast(item.plan.title + " · Done");
   }
-  const kindOf = (h: Habit) =>
-    isTask(h) ? "follow-up" : wantsLog(h) ? "learning" : h.goal ? "goal" : "reminder";
   const addChoices: { label: string; hint: string; icon: LucideIcon; preset: Partial<Habit> }[] = [
     { label: "Reminder", hint: "Something to do on time, like a medicine. You answer Done or Skip.", icon: Bell,
       preset: { repeat: "Daily", time: "08:00" } },
@@ -1497,6 +1626,7 @@ export default function App() {
   const nav = (n: string) => {
     if (n !== tab) window.scrollTo(0, 0);
     if (n === "Planner") setView("Calendar");
+    setDetail(null);
     setTab(n);
     setDay(today);
   };
@@ -1686,7 +1816,7 @@ export default function App() {
             ))}
           </section>
         )}
-        {tab === "Goal Map" && <div className="page-head grove-heading">
+        {!detail && tab === "Goal Map" && <div className="page-head grove-heading">
           <h1>{goalMapYear} Goal Map</h1>
         </div>}
         {error && (
@@ -1697,7 +1827,7 @@ export default function App() {
             </button>
           </div>
         )}
-        {tab === "Planner" && (
+        {!detail && tab === "Planner" && (
           <>
             <div className="columns">
               <section
@@ -1985,7 +2115,31 @@ export default function App() {
             </div>
           </>
         )}
-        {tab === "Today" && (
+        {detail && detailPlan && (
+          <ItemDetail
+            key={detail.id}
+            plan={detailPlan}
+            today={today}
+            now={now}
+            history={detailHistory}
+            progress={detailPlan.goal && !isTask(detailPlan) ? goalProgress(detailHistory.find((row) => row.day === today) ?? { ...detailPlan, status: "Pending", day: today, slot: "", next: false, outsideDay: false }) : undefined}
+            dayValue={dayValue(detailPlan, detailHistory)}
+            busy={busy}
+            startLog={detail.log}
+            actions={{
+              onBack: () => setDetail(null),
+              onEdit: (plan) => edit(plan),
+              onMark: (row, status) => void mark(row, status),
+              onAdjust: (row, delta) => void adjustCounter(row, delta),
+              onLogSession: logSession,
+              onExport: exportItem,
+              onFollowUpLog: logFollowUp,
+              onReschedule: reschedule,
+              onFinish: (plan, row) => void finishFollowUp({ plan, row }),
+            }}
+          />
+        )}
+        {!detail && tab === "Today" && (
           <TodayView
             today={today}
             now={now}
@@ -1995,12 +2149,13 @@ export default function App() {
             goalProgress={goalProgress}
             onMark={(row, status) => void mark(row, status)}
             onAdjust={(row, delta) => void adjustCounter(row, delta)}
-            onOpen={(row) => edit(journal.current.find((item) => item.id === row.id) || row)}
+            onOpen={(row) => { setDetail({ id: row.id }); window.scrollTo(0, 0); }}
+            onLog={(row) => { setDetail({ id: row.id, log: true }); window.scrollTo(0, 0); }}
             onFollowUps={() => nav("Follow-ups")}
             onAdd={() => setChooser(true)}
           />
         )}
-        {tab === "Follow-ups" && (
+        {!detail && tab === "Follow-ups" && (
           <FollowUps
             today={today}
             open={followUpItems}
@@ -2008,12 +2163,12 @@ export default function App() {
             busy={busy}
             onFollowedUp={(item) => void followedUp(item)}
             onDone={(item) => void finishFollowUp(item)}
-            onEdit={(plan) => edit(journal.current.find((item) => item.id === plan.id) || plan)}
+            onOpen={(plan, log) => { setDetail({ id: plan.id, log }); window.scrollTo(0, 0); }}
             onAdd={() => newDraft({ repeat: "Once", start: moveDay(today, 3), time: "" })}
           />
         )}
-        {tab === "Knowledge Book" && <KnowledgeBook habits={journal.current} />}
-        {tab === "Goal Map" && (
+        {!detail && tab === "Knowledge Book" && <KnowledgeBook habits={journal.current} />}
+        {!detail && tab === "Goal Map" && (
           <GoalMap goals={goalMap} counts={goalCounts} plans={journal.current} today={today} busy={busy}
             onSave={(change, planId) => save([goalMapChange(change, planId)])}
             onCreate={(area, task) => newDraft({
@@ -2021,7 +2176,7 @@ export default function App() {
               start: today >= goalMapStart ? today : goalMapStart,
             }, area)} />
         )}
-        {tab === "Analytics" && (
+        {!detail && tab === "Analytics" && (
           <>
             <div
               className="productivity-areas"
