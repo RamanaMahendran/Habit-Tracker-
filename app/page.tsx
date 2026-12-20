@@ -14,7 +14,6 @@ import {
   ListTodo,
   Repeat2,
   MessageCircle,
-  ChartNoAxesColumnIncreasing,
   Plus,
   Check,
   ChevronLeft,
@@ -40,9 +39,6 @@ import {
   Ellipsis,
   SquarePen,
   CloudCheck,
-  KeyRound,
-  RefreshCw,
-  type LucideIcon,
   NotebookPen,
   Flame,
 } from "lucide-react";
@@ -125,16 +121,12 @@ import { DayList } from "@/components/day-list";
 import { FocusTimer } from "@/components/focus-timer";
 import { ProgressRing } from "@/components/progress-ring";
 import { TimelineView, type TimelineItem } from "@/components/timeline-view";
+import { GroveSidebar } from "@/components/grove-sidebar";
 import { GoalCounters } from "@/components/goal-counters";
 import { planDay, type PlanSlot } from "@/lib/plan-day";
 import { minutes } from "@/lib/interval";
 import { habitStreaks, weekStart, weekTotals } from "@/lib/streaks";
 
-const tabs: { name: string; icon: LucideIcon }[] = [
-  { name: "Planner", icon: CalendarDays },
-  { name: "Goal Map", icon: Sprout },
-  { name: "Analytics", icon: ChartNoAxesColumnIncreasing },
-];
 type CalendarMode = "Day" | "Week" | "Month" | "Agenda";
 const calendarModes: CalendarMode[] = ["Day", "Week", "Month", "Agenda"];
 const plannerViews = ["Calendar", "Board", "Timeline", "Scheduled", "All habits", "Tasks", "Inbox", "Journal"] as const;
@@ -845,6 +837,10 @@ export default function App() {
     scheduled = rows.filter((r) => !r.outsideDay && isTracked(r)),
     done = scheduled.filter((r) => r.status === "Done").length,
     overdue = pendingCheckIns.length;
+  const todayProgress = useMemo(() => {
+    const list = journal.checkIns(today).filter((r) => !r.outsideDay && isTracked(r));
+    return { done: list.filter((r) => r.status === "Done").length, total: list.length };
+  }, [journal, today]);
   const laterTask = taskActions && !closedTasks.some((row) => row.id === taskActions.id)
     ? openTasks.find((row) => row.id === taskActions.id && row.day === taskActions.day)
     : undefined;
@@ -1875,58 +1871,37 @@ export default function App() {
   );
   return (
     <>
-      <header>
-        <div className="headwrap">
-          <button className="brand" onClick={() => nav("Planner")}>
-            <img src="/favicon.svg" alt="" />
-            Habit Grove
-          </button>
-          <nav aria-label="Main views">
-            {tabs.map(({ name, icon: I }) => (
-              <button
-                key={name}
-                data-view={name}
-                aria-label={name}
-                aria-current={tab === name ? "page" : undefined}
-                className={tab === name ? "active" : ""}
-                onClick={() => nav(name)}
-              >
-                <I size={17} />
-                <span>{name}</span>
-              </button>
-            ))}
-          </nav>
-          <div className="header-tools">
-            <button aria-label="Journal access" onClick={() => setAccess(true)}>
-              <KeyRound size={15} />
-              <span className="desktop-label">Journal access</span>
-              <span className="phone-label">Journal</span>
-            </button>
-            <button
-              aria-label={available ? "Update available" : "App updates"}
-              onClick={() => {
-                setUpdates(true);
-                checkUpdate();
-              }}
-            >
-              <RefreshCw size={15} />
-              <span className="desktop-label">
-                {available ? "Update available" : "App updates"}
-              </span>
-              <span className="phone-label">
-                {available ? "Update" : "Updates"}
-              </span>
-            </button>
-            <button
-              aria-current={tab === "Knowledge Book" ? "page" : undefined}
-              onClick={() => nav("Knowledge Book")}
-            >
-              <BookOpen size={15} />
-              <span>Guide</span>
-            </button>
-          </div>
-        </div>
-      </header>
+      <div className="grove-shell">
+      <GroveSidebar
+        tab={tab}
+        view={view}
+        plannerViews={plannerViews}
+        openTasks={openTasks.length}
+        inbox={inbox.length}
+        today={todayProgress}
+        sync={{
+          state,
+          waiting: snapshot.pending.filter((item) => !item.error).length,
+          failed: snapshot.pending.filter((item) => item.error).length,
+        }}
+        updateAvailable={Boolean(available)}
+        onTab={nav}
+        onPlannerView={(name) => setView(name as PlannerView)}
+        onAdd={() => newDraft()}
+        onQuickAdd={() => {
+          if (tab !== "Planner") nav("Planner");
+          requestAnimationFrame(() => document.getElementById("quick-task")?.focus());
+        }}
+        onCheckIns={() => {
+          if (tab !== "Planner") nav("Planner");
+          requestAnimationFrame(() => document.getElementById("check-ins")?.scrollIntoView({ block: "start" }));
+        }}
+        onJournal={() => setAccess(true)}
+        onUpdates={() => {
+          setUpdates(true);
+          checkUpdate();
+        }}
+      />
       <main className="grove-main" data-section={tab}>
         {snapshot.pending.length > 0 && (
           <section className="sync-queue" aria-label="Check-in sync">
@@ -2885,6 +2860,7 @@ export default function App() {
           <span>India Standard Time · GMT+5:30</span>
         </footer>
       </main>
+      </div>
       {calendarRow && (
         <Modal
           title={calendarRow.title}
