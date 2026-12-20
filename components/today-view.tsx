@@ -18,6 +18,7 @@ export function TodayView({
   onMark,
   onAdjust,
   onOpen,
+  onLog,
   onFollowUps,
   onAdd,
 }: {
@@ -30,6 +31,7 @@ export function TodayView({
   onMark: (row: Row, status: string) => void;
   onAdjust: (row: Row, delta: number) => void;
   onOpen: (row: Row) => void;
+  onLog: (row: Row) => void;
   onFollowUps: () => void;
   onAdd: () => void;
 }) {
@@ -172,8 +174,14 @@ export function TodayView({
         <section className="today-section" aria-labelledby="today-learning">
           <div className="today-section-head"><h2 id="today-learning">Learning</h2><small>Learn and practise</small></div>
           {learning.map((row) => {
-            const progress = row.goal ? goalProgress(row) : null;
-            const percent = row.goal && progress ? Math.min(100, Math.round((progress.value * 100) / row.goal.target)) : row.status === "Done" ? 100 : 0;
+            const learnt = row.goal ? goalProgress(row).value : 0;
+            const part = (name: string, value: number, target: number) => (
+              <div className="today-part" key={name}>
+                <span><b>{name}</b><small>{format(value)}{target ? " / " + format(target) : ""} min</small></span>
+                {target > 0 && <span className="today-bar" aria-hidden="true"><i style={{ width: Math.min(100, (value * 100) / target) + "%" }} /></span>}
+              </div>
+            );
+            const minutes = row.goal && /^(?:min|mins|minute|minutes)$/i.test(row.goal.unit);
             return (
               <article key={row.id + row.slot} className="today-card">
                 <div className="today-card-row">
@@ -181,18 +189,20 @@ export function TodayView({
                   <button type="button" className="today-name" onClick={() => onOpen(row)}>
                     <b>{row.title}</b>
                     <small>
-                      {row.goal && progress
-                        ? format(progress.value) + " of " + format(row.goal.target) + " " + row.goal.unit
-                        : row.status === "Done" ? "Session logged" : row.time ? displayTime(row.time) : "Any time today"}
+                      {row.status === "Done" ? (row.sessions?.length ? plural(row.sessions.length, "session") + " today" : "Session logged") : row.time ? displayTime(row.time) : "Any time today"}
                       {row.nextStep ? " · next: " + row.nextStep : ""}
                     </small>
                   </button>
-                  {row.goal && <b className="today-percent">{percent}%</b>}
                 </div>
-                {row.goal && <div className="today-bar" aria-hidden="true"><i style={{ width: percent + "%" }} /></div>}
+                {(minutes || row.practise) && (
+                  <div className="today-parts">
+                    {minutes && part("Learn", learnt, row.goal!.target)}
+                    {row.practise ? part("Practise", row.practised ?? 0, row.practise) : null}
+                  </div>
+                )}
                 <div className="today-actions">
-                  <button type="button" className="today-btn" data-tone="primary" disabled={busy} onClick={() => onMark(row, "Done")}>
-                    {row.status === "Done" ? "Update session" : "Log a session"}
+                  <button type="button" className="today-btn" data-tone="primary" disabled={busy} onClick={() => onLog(row)}>
+                    Log a session
                   </button>
                 </div>
               </article>

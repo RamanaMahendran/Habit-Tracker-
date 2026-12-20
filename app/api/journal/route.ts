@@ -24,7 +24,18 @@ import {
   NEXT_STEP_LIMIT,
   validRating,
   validSteps,
+  validFollowUp,
+  validSessions,
+  PROMPT_LIMIT,
 } from "@/lib/habits";
+// Optional learning and follow-up details on a plan.
+const validPractise = (value: unknown) =>
+  value === undefined || (Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 600);
+const validPrompt = (value: unknown) =>
+  value === undefined || (typeof value === "string" && value.length <= PROMPT_LIMIT);
+const planExtrasValid = (h: Habit) =>
+  validPractise(h.practise) && validPrompt(h.prompt) &&
+  (h.followUp === undefined || (isTask(h) && validFollowUp(h.followUp)));
 export const dynamic = "force-dynamic";
 const reply = (x: unknown, status = 200) =>
   Response.json(x, {
@@ -78,6 +89,7 @@ async function restoreBackup(user: string, events: unknown) {
           (value.track !== undefined && typeof value.track !== "boolean") ||
           (value.doing !== undefined && typeof value.doing !== "boolean") ||
           (value.steps !== undefined && !validSteps(value.steps)) ||
+          !planExtrasValid(value) ||
           (value.goal && (!validQuantity(value.goal.target) || !validUnit(value.goal.unit) || !goalPeriods.includes(value.goal.period))) ||
           (value.repeat === "Every N days" && (!Number.isInteger(value.dayInterval) || value.dayInterval < 2 || value.dayInterval > 365)) ||
           (value.repeat === "Custom days" && (!Array.isArray(value.weekdays) || !value.weekdays.length ||
@@ -92,6 +104,8 @@ async function restoreBackup(user: string, events: unknown) {
         typeof value.note !== "string" || value.note.length > 1000 ||
         (value.nextStep !== undefined && (typeof value.nextStep !== "string" || value.nextStep.length > NEXT_STEP_LIMIT)) ||
         (value.rating !== undefined && !validRating(value.rating)) ||
+        !validPractise(value.practise) ||
+        (value.sessions !== undefined && !validSessions(value.sessions)) ||
         (value.slot !== undefined && typeof value.slot !== "string") ||
         (value.actualTime !== undefined && (typeof value.actualTime !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.actualTime))) ||
         (value.measurement && (!validQuantity(value.measurement.value) || !validUnit(value.measurement.unit)))) {
@@ -281,7 +295,8 @@ export async function POST(req: Request) {
         (h.journal !== undefined && typeof h.journal !== "boolean") ||
         (h.track !== undefined && typeof h.track !== "boolean") ||
         (h.doing !== undefined && typeof h.doing !== "boolean") ||
-        (h.steps !== undefined && !validSteps(h.steps))
+        (h.steps !== undefined && !validSteps(h.steps)) ||
+        !planExtrasValid(h)
       )
         return reply({ error: "Check the habit details." }, 400);
       const last = await env
@@ -316,6 +331,15 @@ export async function POST(req: Request) {
         ...(h.repeat === "Custom days" ? { weekdays: [...new Set(h.weekdays as number[])] } : {}),
         ...(h.repeat === "Every N days" ? { dayInterval: h.dayInterval } : {}),
         ...(h.goal ? { goal: { target: h.goal.target, unit: h.goal.unit, period: h.goal.period } } : {}),
+        ...(h.practise ? { practise: h.practise } : {}),
+        ...(h.prompt?.trim() ? { prompt: h.prompt.trim() } : {}),
+        ...(isTask(h) && h.followUp && (h.followUp.every || h.followUp.log?.length)
+          ? { followUp: {
+              ...(h.followUp.every ? { every: { n: h.followUp.every.n, unit: h.followUp.every.unit } } : {}),
+              ...(h.followUp.log?.length ? { log: h.followUp.log.map((entry: { day: string; note?: string }) =>
+                ({ day: entry.day, ...(entry.note?.trim() ? { note: entry.note.trim() } : {}) })) } : {}),
+            } }
+          : {}),
         archived: h.archived === true,
         ...(h.checkInStyle === "watched-missed"
           ? { checkInStyle: h.checkInStyle }
@@ -342,6 +366,8 @@ export async function POST(req: Request) {
         v.note.length > 1000 ||
         (v.nextStep !== undefined && (typeof v.nextStep !== "string" || v.nextStep.length > NEXT_STEP_LIMIT)) ||
         (v.rating !== undefined && (v.status !== "Done" || !validRating(v.rating))) ||
+        (v.practise !== undefined && (v.status !== "Done" || !validPractise(v.practise))) ||
+        (v.sessions !== undefined && (v.status !== "Done" || !validSessions(v.sessions))) ||
         (v.measurement !== undefined && (v.status !== "Done" || !v.measurement ||
           !validQuantity(v.measurement.value) || !validUnit(v.measurement.unit)))
       )
@@ -446,6 +472,12 @@ export async function POST(req: Request) {
         slot,
         ...(actualTime ? { actualTime } : {}),
         ...(v.measurement ? { measurement: { value: v.measurement.value, unit: v.measurement.unit } } : {}),
+        ...(v.status === "Done" && v.practise ? { practise: v.practise } : {}),
+        ...(v.status === "Done" && v.sessions?.length ? { sessions: v.sessions.map((session: { kind: string; minutes: number; note?: string; at?: string }) => ({
+          kind: session.kind, minutes: session.minutes,
+          ...(session.note?.trim() ? { note: session.note.trim() } : {}),
+          ...(session.at ? { at: session.at } : {}),
+        })) } : {}),
       };
     } else if (e.kind === "goal-map") {
       data = parseGoalMapChange(e.payload);
