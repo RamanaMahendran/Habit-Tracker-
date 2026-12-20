@@ -9,7 +9,6 @@ import {
   Ellipsis,
   Inbox,
   KeyRound,
-  Leaf,
   ListTodo,
   Menu,
   MessageCircle,
@@ -196,8 +195,9 @@ export function GroveSidebar(props: SidebarProps) {
           <Menu size={19} />
         </button>
         <button type="button" className="gs-topbar-brand" onClick={() => props.onTab("Planner")}>
-          <span className="gs-logo" aria-hidden="true"><Leaf size={15} /></span>
-          Habit Grove
+          {/* eslint-disable-next-line @next/next/no-img-element -- a small SVG; nothing to optimise */}
+          <img className="gs-logo" src="/favicon.svg" alt="" />
+          Steps
         </button>
         <span className="gs-topbar-where">{current}</span>
         <button type="button" className="gs-topbar-add" aria-label="Add to planner" onClick={props.onAdd}>
@@ -207,15 +207,16 @@ export function GroveSidebar(props: SidebarProps) {
       <div className="gs-backdrop" data-open={open || undefined} onClick={() => setOpen(false)} aria-hidden="true" />
       <aside
         className="grove-sidebar"
-        aria-label="Habit Grove"
+        aria-label="Steps"
         data-collapsed={collapsed || undefined}
         data-open={open || undefined}
       >
         <div className="gs-panel">
           <div className="gs-head">
-            <span className="gs-logo" aria-hidden="true"><Leaf size={19} /></span>
+            {/* eslint-disable-next-line @next/next/no-img-element -- a small SVG; nothing to optimise */}
+          <img className="gs-logo" src="/favicon.svg" alt="" />
             <div className="gs-brand">
-              <b>Habit Grove</b>
+              <b>Steps</b>
               <small>Personal planner</small>
             </div>
             <button

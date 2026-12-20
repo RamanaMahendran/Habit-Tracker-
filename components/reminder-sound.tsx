@@ -70,7 +70,7 @@ function workerReady() {
       () =>
         reject(
           Error(
-            "The notification service did not start. Reload Habit Grove and try again.",
+            "The notification service did not start. Reload Steps and try again.",
           ),
         ),
       8000,
@@ -203,7 +203,7 @@ function BrowserSoundSettings() {
       );
     } catch {
       setState(
-        "This browser could not start the chime. Try opening Habit Grove in Chrome.",
+        "This browser could not start the chime. Try opening Steps in Chrome.",
       );
     }
   }
@@ -217,7 +217,7 @@ function BrowserSoundSettings() {
         !("PushManager" in window)
       )
         throw Error(
-          "Open Habit Grove directly in Chrome to enable phone notifications.",
+          "Open Steps directly in Chrome to enable phone notifications.",
         );
       const permission =
         Notification.permission === "default"
@@ -295,7 +295,7 @@ function BrowserSoundSettings() {
         ? new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(sentAt)
         : "";
       setState({
-        accepted: `The push service accepted the test at ${time}. If it appeared silently, set Chrome or Habit Grove notifications to Alerting in Android settings.`,
+        accepted: `The push service accepted the test at ${time}. If it appeared silently, set Chrome or Steps notifications to Alerting in Android settings.`,
         failed: "The push service failed the test. Turn off alerts, then enable phone notifications again.",
         none: "Send a phone notification test first.",
         queued: "The test is still pending. Check again in a few seconds.",

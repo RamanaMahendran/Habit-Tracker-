@@ -133,7 +133,7 @@ async function restoreBackup(user: string, events: unknown) {
 export async function GET(req: Request) {
   const user = await owner(req);
   if (!user)
-    return reply({ error: "Reload Habit Grove to open your journal." }, 401);
+    return reply({ error: "Reload Steps to open your journal." }, 401);
   const after = Number(new URL(req.url).searchParams.get("after") || 0);
   if (!Number.isSafeInteger(after) || after < 0)
     return reply({ error: "Invalid cursor." }, 400);
@@ -167,7 +167,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const user = await owner(req);
   if (!user)
-    return reply({ error: "Reload Habit Grove to save your changes." }, 401);
+    return reply({ error: "Reload Steps to save your changes." }, 401);
   if (
     req.headers.get("origin") !== new URL(req.url).origin ||
     !req.headers.get("content-type")?.includes("application/json")

@@ -9,7 +9,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   icons: { icon: "/favicon.svg", apple: "/icon-192.png" },
-  title: "Habit Grove · Personal planner",
+  title: "Steps · Personal planner",
   description: "Plan your habits, check in and follow your progress.",
 };
 const themeScript =

@@ -29,7 +29,7 @@ export function JournalBackup({ snapshot }: { snapshot: JournalSnapshot }) {
 
   async function restore() {
     if ((!file && !backupText) || (file && file.size > backupLimit * 1.4))
-      throw Error("Choose a valid Habit Grove backup file.");
+      throw Error("Choose a valid Steps backup file.");
     const backup = await decryptBackup(file ? await file.text() : backupText, passphrase);
     const current = await journalKey();
     if (current !== backup.key && !confirmed) {

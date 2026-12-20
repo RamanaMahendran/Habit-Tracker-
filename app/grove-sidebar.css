@@ -80,6 +80,14 @@
   --grove-shadow: 0 7px 25px #2a22100f, 0 1px 3px #2a22100a;
 }
 
+/* The app's logo, in the sidebar head and the phone top bar. */
+img.gs-logo {
+  background: none;
+  border-radius: 14px;
+  box-shadow: 0 4px 12px #00000033, 0 0 0 1px #ffffff26;
+}
+.gs-topbar-brand img.gs-logo { border-radius: 10px; }
+
 /* The page around the sidebar */
 body {
   background: radial-gradient(ellipse 900px 420px at 30% -80px, var(--grove-tint), transparent 85%), var(--page);
