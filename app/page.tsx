@@ -946,8 +946,8 @@ export default function App() {
       .getRegistration()
       .then(async (reg) => {
         if (!reg?.active) throw Error("Notifications are not ready");
-        await reg.showNotification("Habit Grove reminder", {
-          body: "Open Habit Grove to view your check-ins.",
+        await reg.showNotification("Steps reminder", {
+          body: "Open Steps to view your check-ins.",
           tag: "grove-due",
           renotify: true,
           silent: false,
@@ -2973,7 +2973,7 @@ export default function App() {
                     setInstallEvent(null);
                   }}
                 >
-                  Install Habit Grove
+                  Install Steps
                 </button>
               ) : (
                 <p>

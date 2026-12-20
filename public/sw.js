@@ -1,4 +1,5 @@
-const shellCache = "grove-offline-shell";
+// Renamed when cached icons or the manifest change, so devices drop the old copies.
+const shellCache = "grove-offline-shell-2";
 const workerCache = "grove-reminder-access";
 const accessPath = "/__grove_worker_access";
 const root = new URL("/", self.location.origin).href;
@@ -8,7 +9,11 @@ const asset = (url) => url.origin === self.location.origin &&
   (/^\/_next\/static\//.test(url.pathname) || [icon, "/favicon.svg", "/manifest.webmanifest"].includes(url.pathname));
 
 self.addEventListener("install", (event) => event.waitUntil(self.skipWaiting()));
-self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+self.addEventListener("activate", (event) => event.waitUntil((async () => {
+  for (const name of await caches.keys())
+    if (name.startsWith("grove-offline-shell") && name !== shellCache) await caches.delete(name);
+  await self.clients.claim();
+})()));
 
 async function cacheShell(resources) {
   const cache = await caches.open(shellCache);
@@ -86,10 +91,10 @@ self.addEventListener("push", (event) => {
   event.waitUntil((async () => {
     const response = await reminderAction("target").catch(() => null);
     const target = response?.status === 200 ? await response.json().catch(() => null) : null;
-    await self.registration.showNotification("Habit Grove reminder", {
+    await self.registration.showNotification("Steps reminder", {
       body: target
         ? target.title + " is due."
-        : "Open Habit Grove to view your check-ins.",
+        : "Open Steps to view your check-ins.",
       icon,
       tag: "grove-due",
       renotify: true,

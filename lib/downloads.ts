@@ -280,7 +280,7 @@ export function calendar(h: Habit) {
       line.push("RRULE:FREQ=WEEKLY;BYDAY=" + h.weekdays.map((n) => days[(n + shift + 7) % 7]).join(","));
     }
     line.push(
-      "DESCRIPTION:Open Habit Grove to check in.",
+      "DESCRIPTION:Open Steps to check in.",
       "URL:" + location.origin,
       "BEGIN:VALARM",
       "TRIGGER:PT0M",

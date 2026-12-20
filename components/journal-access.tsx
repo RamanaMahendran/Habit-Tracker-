@@ -31,7 +31,7 @@ export function JournalAccess({
       saveFile(
         "Habit Grove recovery code\n\n" +
           code +
-          "\n\nKeep this private. Anyone with this code can open and change your journal. On another device, open Habit Grove, choose Journal access and enter this code.\n",
+          "\n\nKeep this private. Anyone with this code can open and change your journal. On another device, open Steps, choose Journal access and enter this code.\n",
         "text/plain;charset=utf-8",
         "habit-grove-recovery.txt",
       );
