@@ -13,14 +13,9 @@ import {
   CalendarDays,
   ListTodo,
   Repeat2,
-  MessageCircle,
-  Plus,
   Check,
   ChevronLeft,
   ChevronRight,
-  Sparkles,
-  Mic,
-  Send,
   Footprints,
   BookOpen,
   Flower2,
@@ -28,7 +23,6 @@ import {
   Leaf,
   Bell,
   Clock,
-  Inbox,
   CalendarPlus,
   Download,
   SkipForward,
@@ -41,6 +35,9 @@ import {
   CloudCheck,
   NotebookPen,
   Flame,
+  GraduationCap,
+  Columns3,
+  type LucideIcon,
 } from "lucide-react";
 import {
   categories,
@@ -75,8 +72,6 @@ import {
   type Row,
   type Habit,
 } from "@/lib/habits";
-import { answerPlan, type Reply } from "@/lib/planning-assistant";
-import { quickAddTask } from "@/lib/quick-add";
 import { todayTimeline } from "@/lib/today-timeline";
 import { KnowledgeBook } from "@/components/knowledge-book";
 import { comparisonRanges, periodBounds, type ProgressPeriod } from "@/lib/progress-period";
@@ -92,7 +87,7 @@ import { AgendaView, MonthView } from "@/components/calendar-month";
 import { countGoalCheckIns, goalAreas, goalMapEnd, goalMapStart, goalMapYear, readGoalMap, type GoalArea, type GoalMapChange } from "@/lib/goal-map";
 import { AndroidUpdate } from "@/components/android-update";
 import { classification, topics } from "@/lib/categories";
-import { slotTimes, messageTime } from "@/lib/interval";
+import { slotTimes } from "@/lib/interval";
 import {
   audioReadyEvent,
   ring,
@@ -103,8 +98,7 @@ import release from "../public/version.json";
 import { workbook, saveFile, calendar } from "@/lib/downloads";
 
 import { CheckInButtons } from "@/components/check-in-buttons";
-import { checkInLabel, customCheckInStatus } from "@/lib/check-in-labels";
-import { CheckInFeed } from "@/components/check-in-feed";
+import { checkInLabel } from "@/lib/check-in-labels";
 import { JournalAccess } from "@/components/journal-access";
 import { JournalBackup } from "@/components/journal-backup";
 import { onJournalSwitch } from "@/lib/journal-key";
@@ -112,25 +106,24 @@ import { notificationActionsPreference, syncNotificationActions } from "@/lib/no
 import { useJournal } from "@/lib/use-journal";
 import type { Change } from "@/lib/journal-storage";
 import { useAndroidBridge, useAndroidReminderSync } from "@/lib/android-bridge";
-import { isMinuteUnit, isWalkingHabit } from "@/components/walking-performance";
+import { isMinuteUnit, isWalkingHabit, walkingGoalProgress } from "@/components/walking-performance";
 import { DAILY_STEP_TARGET, isStepUnit } from "@/lib/steps";
-import { savedHealth } from "@/lib/health-log";
+import { savedHealth, savedReport } from "@/lib/health-log";
 import { RatingChart } from "@/components/rating-chart";
 import { BoardView, type BoardColumn } from "@/components/board-view";
 import { DayList } from "@/components/day-list";
-import { FocusTimer } from "@/components/focus-timer";
-import { ProgressRing } from "@/components/progress-ring";
 import { TimelineView, type TimelineItem } from "@/components/timeline-view";
-import { GroveSidebar } from "@/components/grove-sidebar";
-import { GoalCounters } from "@/components/goal-counters";
-import { planDay, type PlanSlot } from "@/lib/plan-day";
-import { minutes } from "@/lib/interval";
+import { BottomBar, GroveSidebar } from "@/components/grove-sidebar";
+import { TodayView, type FollowUpSummary, type GoalProgress } from "@/components/today-view";
+import { FollowUps, type FollowUpItem } from "@/components/follow-ups";
+import { SoundSettings } from "@/components/reminder-sound";
+import { type PlanSlot } from "@/lib/plan-day";
+import type { Reply } from "@/lib/planning-assistant";
 import { habitStreaks, weekStart, weekTotals } from "@/lib/streaks";
 
 type CalendarMode = "Day" | "Week" | "Month" | "Agenda";
 const calendarModes: CalendarMode[] = ["Day", "Week", "Month", "Agenda"];
-const plannerViews = ["Calendar", "Board", "Timeline", "Scheduled", "All habits", "Tasks", "Inbox", "Journal"] as const;
-type PlannerView = (typeof plannerViews)[number];
+type PlannerView = "Calendar" | "Board" | "Timeline" | "Scheduled" | "All habits" | "Tasks" | "Inbox" | "Journal";
 const icons: Record<string, typeof Leaf> = {
   Health: HeartPulse,
   Routines: Clock,
@@ -158,72 +151,6 @@ function TimelineBadge({ row }: { row: Row }) {
   );
 }
 type InstallPromptEvent = Event & { prompt: () => Promise<unknown> };
-type SpeechRecognitionLike = {
-  lang: string;
-  onstart: (() => void) | null;
-  onend: (() => void) | null;
-  onerror: ((e: { error: string }) => void) | null;
-  onresult:
-    | ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void)
-    | null;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
-};
-type SpeechWindow = Window & {
-  SpeechRecognition?: new () => SpeechRecognitionLike;
-  webkitSpeechRecognition?: new () => SpeechRecognitionLike;
-};
-function MicButton({
-  onText,
-  notice,
-}: {
-  onText: (s: string) => void;
-  notice: (s: string) => void;
-}) {
-  const [listening, setListening] = useState(false);
-  const active = useRef<SpeechRecognitionLike | null>(null);
-  useEffect(() => () => active.current?.abort(), []);
-  function start() {
-    if (listening) {
-      active.current?.stop();
-      return;
-    }
-    const w = window as SpeechWindow;
-    const Recognition = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!Recognition) {
-      notice("Use your keyboard’s microphone to dictate into this field.");
-      return;
-    }
-    const rec = new Recognition();
-    active.current = rec;
-    rec.lang = "en-IN";
-    rec.onstart = () => setListening(true);
-    rec.onend = () => setListening(false);
-    rec.onerror = (e) =>
-      notice(
-        e.error === "not-allowed"
-          ? "Microphone access is off. Enable it in browser settings or use keyboard dictation."
-          : "Voice input stopped. Try again or type your request.",
-      );
-    rec.onresult = (e) => onText(e.results[0][0].transcript);
-    try {
-      rec.start();
-    } catch {
-      notice("Microphone unavailable. Try keyboard dictation.");
-    }
-  }
-  return (
-    <button
-      type="button"
-      className={"iconbtn " + (listening ? "listening" : "")}
-      onClick={start}
-      aria-label={listening ? "Stop recording" : "Dictate with microphone"}
-    >
-      <Mic size={18} />
-    </button>
-  );
-}
 function Modal({
   title,
   close,
@@ -260,11 +187,14 @@ function Fields({
   h,
   change,
   editing = false,
+  typeChosen = false,
   allowInbox = false,
 }: {
   h: Habit;
   change: (h: Habit) => void;
   editing?: boolean;
+  /** Add already asked for a reminder, goal, learning or follow-up. */
+  typeChosen?: boolean;
   allowInbox?: boolean;
 }) {
   const [showNote] = useState(Boolean(h.planNote));
@@ -277,7 +207,7 @@ function Fields({
   const hasHabitOptions = !task || !!(rule || h.goal || h.reviewPreviousDay || h.checkInStyle);
   return (
     <div className="fields plan-fields">
-      {!editing && (
+      {!editing && !typeChosen && (
         <div className="plan-type" role="group" aria-label="Item type">
           <button type="button" aria-pressed={!task}
             onClick={() => task && change({ ...h, repeat: "Daily" })}>
@@ -294,13 +224,13 @@ function Fields({
         </div>
       )}
       <label>
-        {task ? "Task name" : "Habit name"}
+        Name
         <input
           autoFocus
           required
           maxLength={160}
           value={h.title}
-          placeholder={task ? "e.g. Renew subscription" : "e.g. Walking"}
+          placeholder={task ? "e.g. Insurance claim" : "e.g. BP medicine"}
           onChange={(e) => change({ ...h, title: e.target.value })}
         />
       </label>
@@ -757,6 +687,7 @@ export default function App() {
     importPrevious,
   } = useJournal();
   const [access, setAccess] = useState(false);
+  const [chooser, setChooser] = useState(false), [soundOpen, setSoundOpen] = useState(false);
   useEffect(() => {
     if (new URLSearchParams(location.search).get("previous") === "1")
       // Reads browser-only state after hydration, so the server render stays identical.
@@ -776,7 +707,7 @@ export default function App() {
   const openTasks = tasks.filter((row) => row.status === "Pending");
   const closedTasks = tasks.filter((row) => row.status !== "Pending").reverse();
   const savedPlansView = savedHabits.length ? "All habits" : tasks.length ? "Tasks" : "Inbox";
-  const [tab, setTab] = useState("Planner"),
+  const [tab, setTab] = useState("Today"),
     [day, setDay] = useState(indiaDay),
     [now, setNow] = useState(() => new Date()),
     [view, setView] = useState<PlannerView>("Calendar"),
@@ -799,18 +730,10 @@ export default function App() {
     [laterDate, setLaterDate] = useState<string | null>(null),
     [laterFailed, setLaterFailed] = useState(false),
     [editing, setEditing] = useState(false),
-    [reviewingQuickAdd, setReviewingQuickAdd] = useState(false),
-    [quickText, setQuickText] = useState(""),
-    [quickError, setQuickError] = useState(""),
-    [prompt, setPrompt] = useState(""),
     [turns, setTurns] = useState<{ question: string; reply: Reply }[]>([]),
     [proposals, setProposals] = useState<Habit[]>([]),
-    [message, setMessage] = useState(""),
-    [chatHelp, setChatHelp] = useState(""),
     [toast, setToast] = useState(""),
     [undo, setUndo] = useState<{ message: string; run: () => Promise<boolean> } | null>(null),
-    [focusRequest, setFocusRequest] = useState<{ label: string; nonce: number } | null>(null),
-    [focusToday, setFocusToday] = useState(0),
     [dashboardDay, setDashboardDay] = useState(indiaDay),
     [dashboardPeriod, setDashboardPeriod] = useState<ProgressPeriod>("1 month"),
     [area, setArea] = useState<ProductivityArea | "All">("All"),
@@ -831,12 +754,7 @@ export default function App() {
   } | null>(null);
   const [recordError, setRecordError] = useState("");
   const today = indiaDay(now),
-    rows = journal.checkIns(day),
-    pendingCheckIns = rows.filter((r) => isOverdue(r, now)),
-    recordedCheckIns = rows.filter((r) => r.status !== "Pending"),
-    scheduled = rows.filter((r) => !r.outsideDay && isTracked(r)),
-    done = scheduled.filter((r) => r.status === "Done").length,
-    overdue = pendingCheckIns.length;
+    rows = journal.checkIns(day);
   const todayProgress = useMemo(() => {
     const list = journal.checkIns(today).filter((r) => !r.outsideDay && isTracked(r));
     return { done: list.filter((r) => r.status === "Done").length, total: list.length };
@@ -880,7 +798,6 @@ export default function App() {
   const timeline = tab === "Planner" && view === "Scheduled" && day === today
     ? todayTimeline(todayRows, now)
     : null;
-  const upNext = timeline?.next;
   // The calendar keeps only the tapped block's key, so its details stay current.
   const calendarRow = calendarOpen
     ? (() => {
@@ -974,25 +891,76 @@ export default function App() {
     },
     [journal],
   );
-  // A reminder-only item (Track off) leaves the calendar once it is done.
-  // The Planner's ring for this week, and ideas for what to do next.
-  const planner = useMemo(() => {
-    if (tab !== "Planner") return null;
-    const rows = readRows(moveDay(today, -60), today).filter((row) => isTracked(row) && !row.outsideDay);
-    const week = weekTotals(rows, today).thisWeek;
-    const atRisk = habitStreaks(rows, today).find((streak) =>
-      streak.current >= 3 && rows.some((row) => row.id === streak.id && row.day === today && row.status === "Pending"));
-    return { week, atRisk };
-  }, [tab, readRows, today]);
-  const overdueTasks = openTasks.filter((row) => reminderDay(row) < today);
-  async function moveOverdue() {
-    let moved = 0;
-    for (const row of overdueTasks) {
-      if (!(await save([{ ...planChange(row), postponeTo: tomorrow }]))) break;
-      moved += 1;
+  // A goal's amount so far in its period. Walking and steps use Health Connect where it has synced.
+  const goalProgress = (row: Row): GoalProgress => {
+    const goal = row.goal!;
+    const start = goal.period === "Day" ? today : goal.period === "Week" ? weekStart(today) : today.slice(0, 7) + "-01";
+    const rows = readRows(start, today).filter((item) => item.id === row.id && item.status === "Done");
+    const todaySteps = healthSaved.get(today)?.steps;
+    if (isWalkingHabit(row.title) && isMinuteUnit(goal.unit)) {
+      const walked = walkingGoalProgress(rows, savedReport(healthSaved, start, today));
+      return { value: walked.minutes, synced: walked.synced, steps: todaySteps };
     }
-    if (moved) setToast("Moved " + moved + (moved === 1 ? " overdue task" : " overdue tasks") + " to tomorrow");
+    if (isStepUnit(goal.unit)) {
+      let steps = 0, synced = false;
+      for (let date = start; date <= today; date = moveDay(date, 1)) {
+        const counted = healthSaved.get(date)?.steps;
+        if (counted !== undefined) { steps += counted; synced = true; }
+        else steps += rows.find((item) => item.day === date)?.measurement?.value ?? 0;
+      }
+      return { value: steps, synced };
+    }
+    const value = rows.reduce((total, item) =>
+      total + (item.measurement && item.measurement.unit === goal.unit ? item.measurement.value : 0), 0);
+    return { value, synced: false };
+  };
+  // Follow-ups are the one-time items: each open one, with its row when it has a date.
+  const followUpItems: FollowUpItem[] = [
+    ...openTasks.map((row) => ({ plan: journal.current.find((item) => item.id === row.id) ?? row, row })),
+    ...inbox.map((plan) => ({ plan })),
+  ];
+  const followUpDue = (item: FollowUpItem) => (item.row ? reminderDay(item.row) : item.plan.start);
+  const chaseNow = followUpItems.filter((item) => !followUpDue(item) || followUpDue(item) <= today)
+    .sort((a, b) => (followUpDue(a) || "9999").localeCompare(followUpDue(b) || "9999"));
+  const followUpSummary: FollowUpSummary = {
+    due: chaseNow.length,
+    first: chaseNow[0] && {
+      title: chaseNow[0].plan.title,
+      overdueDays: followUpDue(chaseNow[0])
+        ? Math.round((dateObj(today).getTime() - dateObj(followUpDue(chaseNow[0])).getTime()) / 86_400_000)
+        : 0,
+    },
+  };
+  // "I followed up": ask again in three days.
+  async function followedUp(item: FollowUpItem) {
+    const again = moveDay(today, 3);
+    if (await save([planChange({ ...item.plan, start: again })]))
+      setToast(item.plan.title + " · asking again " + displayDay(again, { weekday: "short", day: "numeric", month: "short" }));
   }
+  // Done. A follow-up dated later, or with no date, moves to today first so today can hold the check-in.
+  async function finishFollowUp(item: FollowUpItem) {
+    if (item.row && item.row.day <= today) {
+      await mark(item.row, "Done");
+      return;
+    }
+    if (!(await save([planChange({ ...item.plan, start: today })]))) return;
+    if (await save([{
+      uid: crypto.randomUUID(), habit: item.plan.id, kind: "status", day: today,
+      payload: { status: "Done", note: "", slot: "", actualTime: indiaTime() },
+    }])) setToast(item.plan.title + " · Done");
+  }
+  const kindOf = (h: Habit) =>
+    isTask(h) ? "follow-up" : wantsLog(h) ? "learning" : h.goal ? "goal" : "reminder";
+  const addChoices: { label: string; hint: string; icon: LucideIcon; preset: Partial<Habit> }[] = [
+    { label: "Reminder", hint: "Something to do on time, like a medicine. You answer Done or Skip.", icon: Bell,
+      preset: { repeat: "Daily", time: "08:00" } },
+    { label: "Goal", hint: "Something to build up to, like walking 30 minutes. You log amounts.", icon: Target,
+      preset: { repeat: "Daily", goal: { target: 30, unit: "min", period: "Day" } } },
+    { label: "Learning", hint: "Something you learn and practise, with a note and a next step each time.", icon: GraduationCap,
+      preset: { repeat: "Daily", category: "Learning", autoCategory: false, journal: true, goal: { target: 20, unit: "min", period: "Day" } } },
+    { label: "Follow-up", hint: "Something waiting on someone else. You choose when to chase it.", icon: Columns3,
+      preset: { repeat: "Once", start: moveDay(today, 3), time: "" } },
+  ];
   // Eight weeks, starting a week before this one, with each habit's done and planned check-ins per week.
   const weekGrid = useMemo(() => {
     if (view !== "Timeline" || tab !== "Planner") return null;
@@ -1025,21 +993,6 @@ export default function App() {
       done: closedTasks.filter((row) => row.status === "Done" && row.day >= since).map(latest),
     };
   }, [journal, openTasks, closedTasks, today]);
-  // Puts tasks without a time (and your Inbox) into the free gaps of the chosen day.
-  function startPlanDay() {
-    const dayRows = journal.checkIns(day);
-    const untimed = dayRows
-      .filter((row) => isTask(row) && !row.time && row.status === "Pending")
-      .map((row) => journal.current.find((item) => item.id === row.id))
-      .filter((item): item is Habit => Boolean(item));
-    const items = [...untimed, ...inbox.filter((item) => !untimed.some((u) => u.id === item.id))];
-    if (!items.length) {
-      setToast("Nothing to plan. Tasks without a time, and your Inbox, are placed here.");
-      return;
-    }
-    const result = planDay(dayRows, items, { from: day === today ? minutes(indiaTime(now)) : undefined });
-    setPlanAsk({ day, slots: result.placed, left: result.left });
-  }
   async function applyPlanDay() {
     const ask = planAsk;
     if (!ask || busy) return;
@@ -1063,14 +1016,6 @@ export default function App() {
       : { status: "Pending", note: "", slot: row.slot };
     await save([{ uid: crypto.randomUUID(), habit: row.id, kind: "status", day: row.day, payload }]);
   }
-  const finishFocus = useCallback((label: string, minutes: number) => {
-    if (!minutes) {
-      setToast("Break over. Ready for the next focus session?");
-      return;
-    }
-    setFocusToday((total) => total + minutes);
-    setToast("Focus session done" + (label ? " · " + label : "") + " · " + minutes + " min");
-  }, []);
   async function toggleStep(row: Row, index: number) {
     const plan = journal.current.find((item) => item.id === row.id);
     if (busy || !plan?.steps?.[index]) return;
@@ -1179,13 +1124,11 @@ export default function App() {
   const newDraft = (h?: Partial<Habit>, goal: GoalArea | null = null) => {
     setEditing(false);
     setDraftGoal(goal);
-    setReviewingQuickAdd(false);
     setDraft({ ...blank(day), ...h });
   };
   const edit = (h: Habit) => {
     setEditing(true);
     setDraftGoal(null);
-    setReviewingQuickAdd(false);
     setDraft({ ...h });
   };
   function planChange(h: Habit, from?: string): Change {
@@ -1340,7 +1283,6 @@ export default function App() {
           run: () => save([{ uid, habit: r.id, kind: "status", day: r.day, payload: { status: before, note: "", slot: r.slot } }]),
         });
       }
-      setChatHelp("");
       return true;
     }
     return false;
@@ -1439,178 +1381,17 @@ export default function App() {
     if (draftGoal) changes.push(goalMapChange({ area: draftGoal, type: "link", linked: true }, draft.id));
     if (await save(changes)) {
       const task = isTask(draft);
-      setToast(draftGoal ? `Added to your ${draftGoal} goal` : isInboxTask(draft) ? "Saved to Inbox" : editing ? (task ? "Task updated" : "Habit updated") : "Added to your planner");
-      if (reviewingQuickAdd) setQuickText("");
-      if (isInboxTask(draft)) {
-        setView("Inbox");
-      } else if (task && reviewingQuickAdd) {
-        setDay(draft.start);
-        setView(view === "Calendar" ? "Calendar" : "Scheduled");
-      } else if (!editing && tab === "Planner" && view !== "Scheduled" && view !== "Calendar") {
-        setView(task ? "Tasks" : "All habits");
-      }
+      setToast(draftGoal ? `Added to your ${draftGoal} goal` : draft.title + (editing ? " · saved" : " · added"));
+      if (!editing && task && tab !== "Follow-ups") setTab("Follow-ups");
       if (turns.at(-1)?.reply.edit?.id === draft.id) finishReview();
       setDraft(null);
       setDraftGoal(null);
     }
   }
-  async function captureTask(e: FormEvent) {
-    e.preventDefault();
-    if (!quickText.trim() || busy) return;
-    const result = quickAddTask(quickText, indiaDay());
-    if (result.error) {
-      setQuickError(result.error);
-      return;
-    }
-    if (result.task.start) {
-      newDraft(result.task);
-      setReviewingQuickAdd(true);
-      return;
-    }
-    if (await save([planChange(result.task)])) {
-      setQuickText((text) => text === quickText ? "" : text);
-      setToast("Saved to Inbox");
-    } else {
-      setQuickError("Couldn’t save this task. Try again when your journal is connected.");
-    }
-  }
-  function writeQuickTask(text: string) {
-    setQuickText(text);
-    setQuickError("");
-  }
-  function askPlanner(question: string) {
-    if (!question.trim()) return;
-    const reply = answerPlan(
-      question,
-      journal,
-      day,
-      new Date(),
-      turns.at(-1)?.reply.followUp,
-    );
-    setTurns((old) => [...old.slice(-9), { question: question.trim(), reply }]);
-    setPrompt("");
-  }
   function finishReview() {
     setTurns((old) =>
       old.map((turn) => ({ ...turn, reply: { text: turn.reply.text } })),
     );
-  }
-  async function send(e: FormEvent) {
-    e.preventDefault();
-    const s = message.trim();
-    if (!s) return;
-    const previousDay = /\b(yesterday|previous day)\b/i.test(s);
-    const targetDay = previousDay ? moveDay(today, -1) : day;
-    const possible = (
-      previousDay ? journal.rows(targetDay) : journal.checkIns(targetDay)
-    ).filter((row) => reminderDay(row) <= today);
-    const defaultStatus = /\b(skip(?:ped)?|missed|couldn.t|didn.t)\b/i.test(s)
-      ? "Skipped"
-      : /\b(undo|reopen|pending)\b/i.test(s)
-        ? "Pending"
-        : /\b(done|completed|finished|did|took|taken|walked|read|drank|wrote|practised|practiced|studied)\b/i.test(
-              s,
-            )
-          ? "Done"
-          : "";
-    if (!defaultStatus && !possible.some((r) => customCheckInStatus(r, s))) {
-      setChatHelp(
-        "Try “Finished my walk” or “Skipped reading yesterday”. You can also tap the buttons on a check-in.",
-      );
-      return;
-    }
-    const stop = new Set([
-      "with",
-      "pages",
-      "today",
-      "yesterday",
-      "minutes",
-      "done",
-      "the",
-      "for",
-      "and",
-      "had",
-      "was",
-      "just",
-      "completed",
-      "finished",
-      "skipped",
-      "watched",
-      "missed",
-      "did",
-      "task",
-      "habit",
-      "mark",
-      "my",
-      "as",
-      "not",
-      "undo",
-      "pending",
-      "reopen",
-      "one",
-      "didnt",
-    ]);
-    const tokens = (v: string) =>
-      v
-        .toLowerCase()
-        .replace(/reading/g, "read")
-        .replace(/walking|walked/g, "walk")
-        .replace(/drank|drinking/g, "drink")
-        .replace(/wrote|writing/g, "write")
-        .replace(/studied|studying/g, "study")
-        .replace(/journal(?:ing|ling)/g, "journal")
-        .split(/[^a-z0-9]+/)
-        .filter((t) => t.length > 1 && !stop.has(t));
-    const terms = tokens(s);
-    const requestedTime = messageTime(s);
-    const ranks = possible
-      .map((row) => ({
-        r: row,
-        status: customCheckInStatus(row, s) || defaultStatus,
-      }))
-      .filter(
-        ({ r, status }) =>
-          status &&
-          (r.rolling && status === "Done"
-            ? r.next
-            : r.reviewPreviousDay ||
-              !requestedTime ||
-              r.time === requestedTime),
-      )
-      .map((candidate) => ({
-        ...candidate,
-        n: tokens(candidate.r.title).filter((t) => terms.includes(t)).length,
-      }))
-      .sort((a, b) => b.n - a.n);
-    const chosen =
-      ranks.length === 1 && (ranks[0].n || !terms.length)
-        ? ranks[0]
-        : ranks[0]?.n && ranks[0].n > (ranks[1]?.n || 0)
-          ? ranks[0]
-          : null;
-    if (!chosen) {
-      setChatHelp(
-        "Which check-in did you mean? Include its name and time, for example “Finished my walk at 10 am”, or tap its button.",
-      );
-      return;
-    }
-    const { r: pick, status } = chosen;
-    if ((pick.rolling || pick.goal) && status === "Done") {
-      setRecordError("");
-      setRecord({
-        r: pick,
-        time:
-          requestedTime || (targetDay === indiaDay() ? indiaTime() : pick.time),
-        note: s,
-        amount: pick.measurement ? String(pick.measurement.value) : "",
-        unit: pick.goal?.unit,
-      });
-      return;
-    }
-    if (await mark(pick, status, s)) {
-      setMessage("");
-      setDay(reminderDay(pick));
-    }
   }
   async function exportExcel() {
     setExporting(true);
@@ -1632,15 +1413,11 @@ export default function App() {
   }
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    if (params.get("view") === "chat" || location.hash === "#check-ins")
-      requestAnimationFrame(() =>
-        document.getElementById("check-ins")?.scrollIntoView(),
-      );
+    // Old links to the check-in chat or the task list open Today and Follow-ups.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (params.get("view") === "tasks" || params.get("view") === "board") setTab("Follow-ups");
     // Old links and bookmarks ended in ?view=habits, which forced the list. The Planner opens on Calendar.
     if (params.get("view") === "habits") window.history.replaceState(null, "", location.pathname + location.hash);
-    // Reads browser-only state after hydration, so the server render stays identical.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (params.get("view") === "tasks") setView("Tasks");
     if ("serviceWorker" in navigator)
       navigator.serviceWorker
         .register("/sw.js", { updateViaCache: "none" })
@@ -1719,9 +1496,9 @@ export default function App() {
   }, [checkUpdate]);
   const nav = (n: string) => {
     if (n !== tab) window.scrollTo(0, 0);
+    if (n === "Planner") setView("Calendar");
     setTab(n);
     setDay(today);
-    setChatHelp("");
   };
   const week = (
     <div className="week" aria-label="Choose a day">
@@ -1874,10 +1651,7 @@ export default function App() {
       <div className="grove-shell">
       <GroveSidebar
         tab={tab}
-        view={view}
-        plannerViews={plannerViews}
-        openTasks={openTasks.length}
-        inbox={inbox.length}
+        followUps={followUpSummary.due}
         today={todayProgress}
         sync={{
           state,
@@ -1886,16 +1660,8 @@ export default function App() {
         }}
         updateAvailable={Boolean(available)}
         onTab={nav}
-        onPlannerView={(name) => setView(name as PlannerView)}
-        onAdd={() => newDraft()}
-        onQuickAdd={() => {
-          if (tab !== "Planner") nav("Planner");
-          requestAnimationFrame(() => document.getElementById("quick-task")?.focus());
-        }}
-        onCheckIns={() => {
-          if (tab !== "Planner") nav("Planner");
-          requestAnimationFrame(() => document.getElementById("check-ins")?.scrollIntoView({ block: "start" }));
-        }}
+        onAdd={() => setChooser(true)}
+        onSound={() => setSoundOpen(true)}
         onJournal={() => setAccess(true)}
         onUpdates={() => {
           setUpdates(true);
@@ -1933,145 +1699,6 @@ export default function App() {
         )}
         {tab === "Planner" && (
           <>
-            <div className="planner-top">
-              <form className="quick-add card" data-expanded={Boolean(quickText.trim())} onSubmit={captureTask}>
-                <div className="row">
-                  <label htmlFor="quick-task">Quick add task</label>
-                  <a className="quick-inbox" href="#habit-schedule" onClick={() => setView("Inbox")}>
-                    <Inbox size={15} aria-hidden="true" /> Inbox ({inbox.length})
-                  </a>
-                </div>
-                <div className="quick-add-controls">
-                  <input
-                    id="quick-task"
-                    aria-describedby="quick-task-hint"
-                    placeholder="e.g. Renew insurance Friday at 6 PM"
-                    value={quickText}
-                    maxLength={1300}
-                    onChange={(e) => writeQuickTask(e.target.value)}
-                  />
-                  <MicButton onText={writeQuickTask} notice={setToast} />
-                  <button className="primary" disabled={busy || !quickText.trim()}>
-                    Add task
-                  </button>
-                </div>
-                <small id="quick-task-hint">No date? Save to Inbox. Add details with “note: …”.</small>
-                {quickError && <p className="quick-error" role="alert">{quickError}</p>}
-              </form>
-              <button
-                type="button"
-                className="primary small quick-new"
-                disabled={busy}
-                onClick={() => newDraft(
-                  view === "Inbox" ? { repeat: "Once", start: "" } :
-                  view === "Tasks" ? { repeat: "Once" } : undefined,
-                )}
-              >
-                <Plus size={16} aria-hidden="true" /> Add habit or task
-              </button>
-            </div>
-            {upNext && (
-              <section className="up-next" aria-label="Up next">
-                <TimelineBadge row={upNext} />
-                <div className="up-next-details">
-                  <h2>Up next</h2>
-                  <b>{upNext.title}</b>
-                  <small>
-                    {displayTime(upNext.time)} · {isTask(upNext) ? "Task" : "Habit"}
-                    {isOverdue(upNext, now) && " · Overdue"}
-                    {upNext.reviewPreviousDay && " · For " + displayDay(upNext.day, { month: "short", day: "numeric" })}
-                  </small>
-                </div>
-                {timeline?.ready && (
-                  upNext.checkInStyle === "watched-missed" ? (
-                    <CheckInButtons row={upNext} disabled={busy} onMark={mark} />
-                  ) : (
-                    <button
-                      type="button"
-                      className="primary"
-                      aria-label={"Mark " + upNext.title + " done"}
-                      disabled={busy}
-                      onClick={() => mark(upNext, "Done")}
-                    >
-                      <Check size={15} aria-hidden="true" /> Done
-                    </button>
-                  )
-                )}
-              </section>
-            )}
-            {day === today && (
-              <GoalCounters
-                rows={journal.checkIns(today).filter((row) =>
-                  row.goal?.period === "Day" && !row.rolling && !isStepUnit(row.goal.unit) && !row.outsideDay)}
-                busy={busy}
-                onAdjust={(row, delta) => void adjustCounter(row, delta)}
-              />
-            )}
-            {planner && (
-              <section className="suggest-bar" aria-label="This week and suggestions">
-                <div className="week-ring">
-                  <ProgressRing
-                    percent={planner.week.total ? (planner.week.done * 100) / planner.week.total : 0}
-                    label={"This week " + planner.week.done + " of " + planner.week.total + " check-ins done"}
-                  />
-                  <div>
-                    <b>This week</b>
-                    <small>{planner.week.done} of {planner.week.total} check-ins</small>
-                  </div>
-                </div>
-                <div className="suggestions">
-                  {overdueTasks.length > 0 && (
-                    <button type="button" className="secondary" disabled={busy} onClick={() => void moveOverdue()}>
-                      Move {overdueTasks.length} overdue {overdueTasks.length === 1 ? "task" : "tasks"} to tomorrow
-                    </button>
-                  )}
-                  {day >= today && (inbox.length > 0 || journal.checkIns(day).some((row) => isTask(row) && !row.time && row.status === "Pending")) && (
-                    <button type="button" className="secondary" disabled={busy} onClick={() => { setView("Calendar"); startPlanDay(); }}>
-                      Plan my day
-                    </button>
-                  )}
-                  {planner.atRisk && (
-                    <button
-                      type="button"
-                      className="secondary"
-                      onClick={() => {
-                        const risk = planner.atRisk!;
-                        setDay(today);
-                        setCalendarOpen(`${risk.id}|${today}|`);
-                      }}
-                    >
-                      Keep your {planner.atRisk.current}-day streak: {planner.atRisk.title}
-                    </button>
-                  )}
-                </div>
-              </section>
-            )}
-            <FocusTimer request={focusRequest} onFinish={finishFocus} />
-            {focusToday > 0 && <small className="focus-total">Focused today: {focusToday} min</small>}
-            <div className="planner-summary" aria-label="Daily progress">
-              <span className="planner-completion">
-                {day === today && (
-                  <span className="completion-leaf" aria-hidden="true">
-                    <Leaf size={21} />
-                    <span className="completion-leaf-fill"
-                      style={{ clipPath: `inset(${scheduled.length ? 100 * (1 - done / scheduled.length) : 100}% 0 0)` }}>
-                      <Leaf size={21} />
-                    </span>
-                  </span>
-                )}
-                <span><strong>{done} / {scheduled.length}</strong> completed</span>
-                <span className="grove-progress-track" aria-hidden="true">
-                  <span style={{ width: `${scheduled.length ? Math.min(100, Math.round(done * 100 / scheduled.length)) : 0}%` }} />
-                </span>
-              </span>
-              <a className={overdue ? "overdue-shortcut" : "desktop-label"} href="#check-ins">
-                <MessageCircle size={16} aria-hidden="true" />
-                {overdue ? `${overdue} overdue` : "Check-ins"}
-              </a>
-              <a className="phone-label" href="#habit-schedule">
-                Go to schedule
-              </a>
-            </div>
             <div className="columns">
               <section
                 id="habit-schedule"
@@ -2092,21 +1719,6 @@ export default function App() {
                   </div>
                   {(view === "Scheduled" || view === "Calendar") && weekControls}
                 </div>
-                <div
-                  className="phone-list-switch"
-                  role="group"
-                  aria-label="Planner list"
-                >
-                  {plannerViews.map((mode) => (
-                    <button
-                      key={mode}
-                      aria-pressed={view === mode}
-                      onClick={() => setView(mode)}
-                    >
-                      {mode}
-                    </button>
-                  ))}
-                </div>
                 {(view === "Scheduled" || (view === "Calendar" && calendarMode === "Day")) && week}
                 <div className="row listhead">
                   <h3>
@@ -2122,21 +1734,9 @@ export default function App() {
                             day: "numeric",
                           })}
                   </h3>
-                  <select
-                    aria-label="Planner list"
-                    value={view}
-                    onChange={(e) => setView(e.target.value as PlannerView)}
-                  >
-                    {plannerViews.map((mode) => <option key={mode}>{mode}</option>)}
-                  </select>
                 </div>
                 {view === "Calendar" ? (
                   <>
-                    {day >= today && (
-                      <button type="button" className="secondary plan-day" disabled={busy} onClick={startPlanDay}>
-                        <Sparkles size={15} aria-hidden="true" /> Plan my day
-                      </button>
-                    )}
                     <div className="cal-modes" role="group" aria-label="Calendar range">
                       {calendarModes.map((mode) => (
                         <button key={mode} aria-pressed={calendarMode === mode} onClick={() => setCalendarMode(mode)}>
@@ -2382,118 +1982,35 @@ export default function App() {
                   </div>
                 )}
               </section>
-              <aside className="planner-side">
-                <CheckInFeed
-                  day={day}
-                  today={today}
-                  pending={pendingCheckIns}
-                  recorded={recordedCheckIns}
-                  events={events}
-                  busy={busy}
-                  onMark={mark}
-                  onEdit={openPlanActions}
-                >
-                  <form className="chatcompose" onSubmit={send}>
-                    <input
-                      aria-label="Check-in message"
-                      placeholder="e.g. Finished my walk"
-                      value={message}
-                      onChange={(e) => setMessage(e.target.value)}
-                      maxLength={1000}
-                      disabled={day > today}
-                    />
-                    <MicButton onText={setMessage} notice={setToast} />
-                    <button
-                      className="send"
-                      disabled={!message.trim() || busy || day > today}
-                      aria-label="Send check-in"
-                    >
-                      <Send size={18} />
-                    </button>
-                  </form>
-                  {chatHelp && (
-                    <p className="check-in-feedback" role="status">
-                      {chatHelp}
-                    </p>
-                  )}
-                </CheckInFeed>
-                <details className="card assistant">
-                  <summary className="assistant-head">
-                    <span className="spark">
-                      <Sparkles size={20} />
-                    </span>
-                    <strong>Planning assistant</strong>
-                    <ChevronRight size={16} className="assistant-chevron" />
-                  </summary>
-                  <div className="planner-prompts">
-                    {[
-                      "What’s next?",
-                      "What’s overdue?",
-                      "Show my progress this week",
-                    ].map((question) => (
-                      <button
-                        key={question}
-                        disabled={state === "Connecting"}
-                        onClick={() => askPlanner(question)}
-                      >
-                        {question}
-                      </button>
-                    ))}
-                  </div>
-                  {turns.length > 0 && (
-                    <div className="planner-dialogue" aria-live="polite">
-                      {turns.map(({ question, reply }, i) => (
-                        <div key={i}>
-                          <p className="planner-question">{question}</p>
-                          <p className="planner-answer">{reply.text}</p>
-                          {i === turns.length - 1 && reply.edit && (
-                            <button
-                              className="secondary small"
-                              onClick={() => edit(reply.edit!)}
-                            >
-                              Review change
-                            </button>
-                          )}
-                          {i === turns.length - 1 && reply.create && (
-                            <button
-                              className="secondary small"
-                              onClick={() => setProposals(reply.create!)}
-                            >
-                              Review suggested plan
-                            </button>
-                          )}
-                        </div>
-                      ))}
-                      <span ref={plannerEnd} />
-                    </div>
-                  )}
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      askPlanner(prompt);
-                    }}
-                  >
-                    <textarea
-                      aria-label="Describe your plan"
-                      value={prompt}
-                      maxLength={1000}
-                      onChange={(e) => setPrompt(e.target.value)}
-                      placeholder="Ask about a habit or describe a plan…"
-                    />
-                    <div className="composer-bar">
-                      <MicButton onText={setPrompt} notice={setToast} />
-                      <button
-                        className="primary small"
-                        disabled={!prompt.trim() || state === "Connecting"}
-                      >
-                        Send <Send size={14} />
-                      </button>
-                    </div>
-                  </form>
-                </details>
-              </aside>
             </div>
           </>
+        )}
+        {tab === "Today" && (
+          <TodayView
+            today={today}
+            now={now}
+            rows={journal.checkIns(today)}
+            busy={busy}
+            followUps={followUpSummary}
+            goalProgress={goalProgress}
+            onMark={(row, status) => void mark(row, status)}
+            onAdjust={(row, delta) => void adjustCounter(row, delta)}
+            onOpen={(row) => edit(journal.current.find((item) => item.id === row.id) || row)}
+            onFollowUps={() => nav("Follow-ups")}
+            onAdd={() => setChooser(true)}
+          />
+        )}
+        {tab === "Follow-ups" && (
+          <FollowUps
+            today={today}
+            open={followUpItems}
+            done={closedTasks}
+            busy={busy}
+            onFollowedUp={(item) => void followedUp(item)}
+            onDone={(item) => void finishFollowUp(item)}
+            onEdit={(plan) => edit(journal.current.find((item) => item.id === plan.id) || plan)}
+            onAdd={() => newDraft({ repeat: "Once", start: moveDay(today, 3), time: "" })}
+          />
         )}
         {tab === "Knowledge Book" && <KnowledgeBook habits={journal.current} />}
         {tab === "Goal Map" && (
@@ -2925,17 +2442,6 @@ export default function App() {
                 Reschedule
               </button>
             )}
-            {calendarRow.status === "Pending" && (
-              <button
-                className="secondary"
-                onClick={() => {
-                  setFocusRequest({ label: calendarRow.title, nonce: Date.now() });
-                  setCalendarOpen(null);
-                }}
-              >
-                Focus 25 min
-              </button>
-            )}
             <button className="secondary" onClick={() => setCalendarOpen(null)}>
               Close
             </button>
@@ -3004,7 +2510,6 @@ export default function App() {
                 entered && record.unit ? { value: amount, unit: record.unit } : null);
               if (ok) {
                 setRecord(null);
-                if (record.note && record.r.status !== "Done") setMessage("");
               } else
                 setRecordError(
                   "Could not save this check-in. Check the time and order, then retry.",
@@ -3202,7 +2707,7 @@ export default function App() {
       )}
       {draft && (
         <Modal
-          title={draftGoal ? `Add action for ${draftGoal}` : reviewingQuickAdd ? "Review task" : editing ? (isTask(draft) ? "Edit task" : "Edit habit") : "Add to planner"}
+          title={draftGoal ? `Add action for ${draftGoal}` : (editing ? "Edit " : "New ") + kindOf(draft)}
           close={() => setDraft(null)}
         >
           <form className="plan-form" onSubmit={submitDraft}>
@@ -3211,6 +2716,7 @@ export default function App() {
               h={draft}
               change={setDraft}
               editing={editing}
+              typeChosen={!draftGoal}
               allowInbox={draftAllowsInbox}
             />
             <div className="modalactions">
@@ -3232,7 +2738,7 @@ export default function App() {
                 className="primary"
                 disabled={busy || !validHabitDetails(draft) || (!draftAllowsInbox && isInboxTask(draft))}
               >
-                {busy ? "Saving…" : draftAllowsInbox && isInboxTask(draft) ? "Save to Inbox" : isTask(draft) ? "Save task" : "Save habit"}
+                {busy ? "Saving…" : "Save " + kindOf(draft)}
               </button>
             </div>
             {editing && (
@@ -3262,7 +2768,6 @@ export default function App() {
                 return;
               if (await save(proposals.map((proposal) => planChange(proposal)))) {
                 setProposals([]);
-                setPrompt("");
                 finishReview();
                 setToast("Plan added to your planner");
               }
@@ -3344,6 +2849,28 @@ export default function App() {
           </button>
         </aside>
       )}
+      {chooser && (
+        <Modal title="Add" close={() => setChooser(false)}>
+          <div className="add-choices">
+            {addChoices.map((choice) => (
+              <button key={choice.label} type="button" className="add-choice" onClick={() => {
+                setChooser(false);
+                newDraft(choice.preset);
+              }}>
+                <choice.icon size={22} aria-hidden="true" />
+                <b>{choice.label}</b>
+                <small>{choice.hint}</small>
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
+      {soundOpen && (
+        <Modal title="Reminder sound" close={() => setSoundOpen(false)}>
+          <SoundSettings />
+        </Modal>
+      )}
+      <BottomBar tab={tab} followUps={followUpSummary.due} onTab={nav} onAdd={() => setChooser(true)} />
       {toast && (
         <div className="toast" role="status">
           {toast}

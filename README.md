@@ -1,6 +1,6 @@
 # Steps
 
-Steps (formerly Habit Grove) is an installable personal habit tracker with a daily planner, a chat-style check-in feed, and Excel activity reports. The live app uses a private, authenticated Cloudflare D1 database. GitHub contains application source only.
+Steps (formerly Habit Grove) is an installable personal habit tracker. **Today** shows your reminders (answer Done or Skip; several doses a day are grouped), goals with progress toward a target, learning, and follow-ups to chase. **Calendar** shows the schedule, **Follow-ups** tracks things waiting on other people, and **Goal Map** tracks the year. Add things with **+** as a Reminder, Goal, Learning or Follow-up. On a phone these sections sit in the bar along the bottom. Analytics exports Excel activity reports. The live app uses a private, authenticated Cloudflare D1 database. GitHub contains application source only.
 
 ## Use the app
 

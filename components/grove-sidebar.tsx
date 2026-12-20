@@ -1,22 +1,21 @@
 "use client";
 import { useEffect, useState } from "react";
 import {
+  Bell,
   BookOpen,
   CalendarDays,
   ChartNoAxesColumnIncreasing,
-  ChevronDown,
   ChevronLeft,
+  Columns3,
   Ellipsis,
-  Inbox,
   KeyRound,
-  ListTodo,
   Menu,
-  MessageCircle,
   Moon,
   Plus,
   RefreshCw,
   Sprout,
   Sun,
+  SunMedium,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -39,21 +38,26 @@ type Item = {
 
 export type SidebarProps = {
   tab: string;
-  view: string;
-  plannerViews: readonly string[];
-  openTasks: number;
-  inbox: number;
+  /** Follow-ups to chase today, shown as a count. */
+  followUps: number;
   today: { done: number; total: number };
   sync: { state: string; waiting: number; failed: number };
   updateAvailable: boolean;
   onTab: (tab: string) => void;
-  onPlannerView: (view: string) => void;
   onAdd: () => void;
-  onQuickAdd: () => void;
-  onCheckIns: () => void;
+  onSound: () => void;
   onJournal: () => void;
   onUpdates: () => void;
 };
+
+// The main sections. The phone's bottom bar shows the first four, with Add in the middle.
+// "Planner" is the Calendar's section name in the page.
+export const mainSections: { id: string; label: string; icon: LucideIcon }[] = [
+  { id: "Today", label: "Today", icon: SunMedium },
+  { id: "Planner", label: "Calendar", icon: CalendarDays },
+  { id: "Follow-ups", label: "Follow-ups", icon: Columns3 },
+  { id: "Goal Map", label: "Goal Map", icon: Sprout },
+];
 
 const store = {
   get(key: string) {
@@ -72,15 +76,11 @@ const store = {
   },
 };
 
-// Planner views that sit under Planner. Tasks and Inbox have their own rows with counts.
-const own = new Set(["Tasks", "Inbox"]);
-
 export function GroveSidebar(props: SidebarProps) {
-  const { tab, view } = props;
+  const { tab } = props;
   const [theme, setTheme] = useState<GroveTheme>("oat");
   const [collapsed, setCollapsed] = useState(false);
   const [open, setOpen] = useState(false);
-  const [plannerOpen, setPlannerOpen] = useState(true);
 
   useEffect(() => {
     // The theme was applied before paint by the script in the layout. Read it back here.
@@ -97,13 +97,13 @@ export function GroveSidebar(props: SidebarProps) {
   }, [open]);
 
   useEffect(() => {
-    // "/" jumps to Quick add, unless the person is typing somewhere.
+    // "/" opens Add, unless the person is typing somewhere.
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
       if ((event.target as HTMLElement | null)?.closest("input, textarea, select, [contenteditable]") ||
           document.querySelector("dialog[open]")) return;
       event.preventDefault();
-      props.onQuickAdd();
+      props.onAdd();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -127,47 +127,14 @@ export function GroveSidebar(props: SidebarProps) {
     fn();
   };
 
-  const planner = tab === "Planner";
-  const subViews = props.plannerViews.filter((name) => !own.has(name));
   const items: Item[] = [
-    {
-      id: "Planner",
-      label: "Planner",
-      icon: CalendarDays,
-      active: planner && !own.has(view),
-      go: () => {
-        if (planner && !own.has(view)) setPlannerOpen((value) => !value);
-        else {
-          props.onTab("Planner");
-          if (own.has(view)) props.onPlannerView("Calendar");
-          setPlannerOpen(true);
-        }
-      },
-    },
-    {
-      id: "Tasks",
-      label: "Tasks",
-      icon: ListTodo,
-      badge: props.openTasks,
-      active: planner && view === "Tasks",
-      go: run(() => {
-        props.onTab("Planner");
-        props.onPlannerView("Tasks");
-      }),
-    },
-    {
-      id: "Inbox",
-      label: "Inbox",
-      icon: Inbox,
-      badge: props.inbox,
-      tone: "accent",
-      active: planner && view === "Inbox",
-      go: run(() => {
-        props.onTab("Planner");
-        props.onPlannerView("Inbox");
-      }),
-    },
-    { id: "Goal Map", label: "Goal Map", icon: Sprout, active: tab === "Goal Map", go: run(() => props.onTab("Goal Map")) },
+    ...mainSections.map((section) => ({
+      ...section,
+      badge: section.id === "Follow-ups" ? props.followUps : undefined,
+      tone: section.id === "Follow-ups" ? ("accent" as const) : undefined,
+      active: tab === section.id,
+      go: run(() => props.onTab(section.id)),
+    })),
     {
       id: "Analytics",
       label: "Analytics",
@@ -177,7 +144,7 @@ export function GroveSidebar(props: SidebarProps) {
     },
     { id: "Guide", label: "Guide", icon: BookOpen, active: tab === "Knowledge Book", go: run(() => props.onTab("Knowledge Book")) },
   ];
-  const current = items.find((item) => item.active)?.label ?? "Planner";
+  const current = items.find((item) => item.active)?.label ?? "Today";
   const percent = props.today.total ? Math.round((props.today.done * 100) / props.today.total) : 0;
   const { state, waiting, failed } = props.sync;
   const syncLabel = failed
@@ -194,15 +161,12 @@ export function GroveSidebar(props: SidebarProps) {
         <button type="button" className="gs-topbar-menu" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)}>
           <Menu size={19} />
         </button>
-        <button type="button" className="gs-topbar-brand" onClick={() => props.onTab("Planner")}>
+        <button type="button" className="gs-topbar-brand" onClick={() => props.onTab("Today")}>
           {/* eslint-disable-next-line @next/next/no-img-element -- a small SVG; nothing to optimise */}
           <img className="gs-logo" src="/favicon.svg" alt="" />
           Steps
         </button>
         <span className="gs-topbar-where">{current}</span>
-        <button type="button" className="gs-topbar-add" aria-label="Add to planner" onClick={props.onAdd}>
-          <Plus size={18} />
-        </button>
       </div>
       <div className="gs-backdrop" data-open={open || undefined} onClick={() => setOpen(false)} aria-hidden="true" />
       <aside
@@ -231,9 +195,9 @@ export function GroveSidebar(props: SidebarProps) {
               <X size={15} />
             </button>
           </div>
-          <button type="button" className="gs-search" onClick={run(props.onQuickAdd)} title="Quick add task (/)">
+          <button type="button" className="gs-search" onClick={run(props.onAdd)} title="Add (/)">
             <Plus size={16} aria-hidden="true" />
-            <span className="gs-label">Quick add task…</span>
+            <span className="gs-label">Add new…</span>
             <kbd>/</kbd>
           </button>
           <nav className="gs-nav" aria-label="Main views">
@@ -245,37 +209,17 @@ export function GroveSidebar(props: SidebarProps) {
                     className="gs-item"
                     data-active={item.active || undefined}
                     aria-current={item.active ? "page" : undefined}
-                    aria-expanded={item.id === "Planner" && planner && !own.has(view) ? plannerOpen : undefined}
                     title={collapsed ? item.label : undefined}
                     onClick={item.go}
                   >
                     <item.icon size={18} aria-hidden="true" />
                     <span className="gs-label">{item.label}</span>
-                    {item.id === "Planner" && planner && !own.has(view) && (
-                      <ChevronDown size={15} className="gs-chevron" data-open={plannerOpen || undefined} aria-hidden="true" />
-                    )}
                     {item.badge ? (
-                      <span className="gs-badge" data-tone={item.tone} aria-label={item.badge + " open"}>
+                      <span className="gs-badge" data-tone={item.tone} aria-label={item.badge + " to chase"}>
                         {item.badge > 99 ? "99+" : item.badge}
                       </span>
                     ) : null}
                   </button>
-                  {item.id === "Planner" && planner && !own.has(view) && plannerOpen && (
-                    <ul className="gs-sub">
-                      {subViews.map((name) => (
-                        <li key={name}>
-                          <button
-                            type="button"
-                            data-active={view === name || undefined}
-                            aria-current={view === name ? "true" : undefined}
-                            onClick={run(() => props.onPlannerView(name))}
-                          >
-                            {name}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
                 </li>
               ))}
             </ul>
@@ -298,7 +242,7 @@ export function GroveSidebar(props: SidebarProps) {
               <b>Today</b>
               <small>{props.today.done} of {props.today.total} done</small>
             </div>
-            <button type="button" className="gs-cta" onClick={run(props.onCheckIns)}>Check in</button>
+            <button type="button" className="gs-cta" onClick={run(() => props.onTab("Today"))}>Check in</button>
           </div>
           <div className="gs-foot">
             <span className="gs-avatar" aria-hidden="true">
@@ -315,12 +259,12 @@ export function GroveSidebar(props: SidebarProps) {
           </div>
         </div>
         <div className="gs-rail">
-          <button type="button" className="gs-rail-main" aria-label="Add to planner" title="Add to planner" onClick={run(props.onAdd)}>
+          <button type="button" className="gs-rail-main" aria-label="Add a reminder or goal" title="Add" onClick={run(props.onAdd)}>
             <Plus size={19} />
           </button>
           <span className="gs-rail-rule" aria-hidden="true" />
-          <button type="button" aria-label="Check-ins" title="Check-ins" onClick={run(props.onCheckIns)}>
-            <MessageCircle size={17} />
+          <button type="button" aria-label="Reminder sound" title="Reminder sound" onClick={run(props.onSound)}>
+            <Bell size={17} />
           </button>
           <button type="button" aria-label="Journal access" title="Journal access" onClick={run(props.onJournal)}>
             <KeyRound size={17} />
@@ -346,5 +290,33 @@ export function GroveSidebar(props: SidebarProps) {
         </div>
       </aside>
     </>
+  );
+}
+
+// The phone's main navigation, along the bottom of the screen.
+export function BottomBar({ tab, followUps, onTab, onAdd }: {
+  tab: string;
+  followUps: number;
+  onTab: (tab: string) => void;
+  onAdd: () => void;
+}) {
+  const button = (section: (typeof mainSections)[number]) => (
+    <button key={section.id} type="button" className="gs-bottom-item" aria-current={tab === section.id ? "page" : undefined}
+      onClick={() => onTab(section.id)}>
+      <span className="gs-bottom-icon">
+        <section.icon size={22} aria-hidden="true" />
+        {section.id === "Follow-ups" && followUps > 0 && <i aria-label={followUps + " to chase"}>{followUps > 9 ? "9+" : followUps}</i>}
+      </span>
+      {section.label}
+    </button>
+  );
+  return (
+    <nav className="gs-bottom" aria-label="Main">
+      {mainSections.slice(0, 2).map(button)}
+      <button type="button" className="gs-bottom-add" aria-label="Add a reminder, goal, learning or follow-up" onClick={onAdd}>
+        <Plus size={26} aria-hidden="true" />
+      </button>
+      {mainSections.slice(2).map(button)}
+    </nav>
   );
 }
