@@ -16,7 +16,7 @@ const themeScript =
   'try{var t=localStorage.getItem("habit-grove-theme");if(t==="oat"||t==="midnight")document.documentElement.dataset.theme=t}catch(e){}';
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" data-theme="midnight" suppressHydrationWarning>
+    <html lang="en" data-theme="oat" suppressHydrationWarning>
       <head>
         {/* Applies the saved colour theme before the first paint. */}
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />

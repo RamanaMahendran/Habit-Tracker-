@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 
 // The two colour themes. Midnight: Midnight Navy, Powder Blue and Sunflower Yellow.
-// Oat: Oat Milk, Forest Green and Tomato Red. Each uses the 60 / 30 / 10 rule.
+// Oat: Oat Milk, Forest Green and Tomato Red. Each uses the 60 / 30 / 10 rule. Oat is the default.
 export type GroveTheme = "midnight" | "oat";
 export const THEME_KEY = "habit-grove-theme";
 const COLLAPSE_KEY = "habit-grove-sidebar-collapsed";
@@ -78,7 +78,7 @@ const own = new Set(["Tasks", "Inbox"]);
 
 export function GroveSidebar(props: SidebarProps) {
   const { tab, view } = props;
-  const [theme, setTheme] = useState<GroveTheme>("midnight");
+  const [theme, setTheme] = useState<GroveTheme>("oat");
   const [collapsed, setCollapsed] = useState(false);
   const [open, setOpen] = useState(false);
   const [plannerOpen, setPlannerOpen] = useState(true);
@@ -86,7 +86,7 @@ export function GroveSidebar(props: SidebarProps) {
   useEffect(() => {
     // The theme was applied before paint by the script in the layout. Read it back here.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setTheme(document.documentElement.dataset.theme === "oat" ? "oat" : "midnight");
+    setTheme(document.documentElement.dataset.theme === "midnight" ? "midnight" : "oat");
     setCollapsed(store.get(COLLAPSE_KEY) === "1");
   }, []);
 
