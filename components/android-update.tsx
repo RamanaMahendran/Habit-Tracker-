@@ -39,7 +39,7 @@ export function AndroidUpdate({
         throw new Error("The Android installer could not be read.");
       const installer = new Blob([bytes], { type: installerType });
       await saveAndroidFile(android, installer, filename);
-      setMessage(`Saved ${filename}. Open it in Files to install Habit Grove Health.`);
+      setMessage(`Saved ${filename}. Open it in Files to install Steps for Android.`);
     } catch (error) {
       const detail = error instanceof Error
         ? error.message
@@ -55,10 +55,10 @@ export function AndroidUpdate({
       {android && installed === undefined ? (
         <p role="status">Checking Android version…</p>
       ) : android && installed === version ? (
-        <p className="update-info">Habit Grove Health {installed} is installed.</p>
+        <p className="update-info">Steps for Android {installed} is installed.</p>
       ) : android ? (
         <>
-          <p className="update-info">Habit Grove Health {version}</p>
+          <p className="update-info">Steps for Android {version}</p>
           <button
             className="secondary"
             disabled={busy}
@@ -66,18 +66,18 @@ export function AndroidUpdate({
           >
             {busy
               ? "Preparing installer…"
-              : "Download Habit Grove Health"}
+              : "Download Steps for Android"}
           </button>
           <p role="status">
             {message || (installed
-              ? "Open the saved installer to update Habit Grove Health."
-              : "If an older Habit Grove Health won't update, uninstall it first. Copy your recovery code from Journal to open the same journal in the new app.")}
+              ? "Open the saved installer to update Steps for Android."
+              : "If an older version won't update, uninstall it first. Copy your recovery code from Journal to open the same journal in the new app.")}
           </p>
         </>
       ) : (
         <>
           <a href={installerUrl} download={filename}>
-            Download Habit Grove Health {version} for Android 14+
+            Download Steps for Android {version} for Android 14+
           </a>
           <p>
             Open your existing journal with its recovery code to keep your habits.

@@ -119,8 +119,8 @@ export function StepTarget({
   let note: React.ReactNode = null;
   if (!android) {
     note = report
-      ? <>Synced from Habit Grove Health on your phone. Open the app to update it.</>
-      : <>Open Habit Grove Health on Android to count steps automatically.</>;
+      ? <>Synced from Steps for Android on your phone. Open the app to update it.</>
+      : <>Open Steps for Android on Android to count steps automatically.</>;
   } else if (busy) {
     note = <span role="status">Reading steps from Health Connect…</span>;
   } else if (error) {
@@ -128,7 +128,7 @@ export function StepTarget({
   } else if (report?.access !== "connected") {
     note = <button className="secondary" onClick={() => void read(true)}>Connect Health Connect</button>;
   } else if (!report.includesSteps) {
-    note = <>Update Habit Grove Health from <b>App updates</b> to read your step count.</>;
+    note = <>Update Steps for Android from <b>App updates</b> to read your step count.</>;
   } else if (!report.stepsAccess) {
     note = <button className="secondary" onClick={() => void read(false, false, true)}>Allow step count</button>;
   } else if (report.historyLimited) {
