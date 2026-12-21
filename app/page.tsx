@@ -8,21 +8,12 @@ import {
   type FormEvent,
 } from "react";
 import {
-  Sprout,
-  HeartPulse,
   CalendarDays,
-  ListTodo,
-  Repeat2,
   Check,
   ChevronLeft,
   ChevronRight,
-  Footprints,
-  BookOpen,
-  Flower2,
-  Briefcase,
   Leaf,
   Bell,
-  Clock,
   CalendarPlus,
   Download,
   SkipForward,
@@ -40,16 +31,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import {
-  categories,
-  frequencies,
-  weekdayNames,
-  goalPeriods,
   isTask,
   isInboxTask,
   isTracked,
-  planNoteLimit,
   validQuantity,
-  validUnit,
   type Measurement,
   indiaDay,
   indiaTime,
@@ -61,23 +46,18 @@ import {
   indexJournal,
   isOverdue,
   advanceReminderAt,
+  reminderAt,
   reminderDay,
   DEFAULT_DURATION,
   NEXT_STEP_LIMIT,
   wantsLog,
-  durationChoices,
   durationLabel,
-  STEP_LIMIT,
-  stepsFromText,
   type Row,
   type Habit,
   type Session,
   SESSION_LIMIT,
   FOLLOW_UP_LOG_LIMIT,
-  nextFollowUp,
-  daysBetween,
 } from "@/lib/habits";
-import { todayTimeline } from "@/lib/today-timeline";
 import { KnowledgeBook } from "@/components/knowledge-book";
 import { comparisonRanges, periodBounds, type ProgressPeriod } from "@/lib/progress-period";
 import {
@@ -91,8 +71,7 @@ import { CalendarView } from "@/components/calendar-view";
 import { AgendaView, MonthView } from "@/components/calendar-month";
 import { countGoalCheckIns, goalAreas, goalMapEnd, goalMapStart, goalMapYear, readGoalMap, type GoalArea, type GoalMapChange } from "@/lib/goal-map";
 import { AndroidUpdate } from "@/components/android-update";
-import { classification, topics } from "@/lib/categories";
-import { slotTimes } from "@/lib/interval";
+import { classification } from "@/lib/categories";
 import {
   audioReadyEvent,
   ring,
@@ -114,635 +93,19 @@ import { useAndroidBridge, useAndroidReminderSync } from "@/lib/android-bridge";
 import { isMinuteUnit, isWalkingHabit, walkingGoalProgress } from "@/components/walking-performance";
 import { DAILY_STEP_TARGET, isStepUnit } from "@/lib/steps";
 import { savedHealth, savedReport } from "@/lib/health-log";
-import { RatingChart } from "@/components/rating-chart";
-import { BoardView, type BoardColumn } from "@/components/board-view";
 import { DayList } from "@/components/day-list";
-import { TimelineView, type TimelineItem } from "@/components/timeline-view";
 import { BottomBar, GroveSidebar } from "@/components/grove-sidebar";
 import { TodayView, type FollowUpSummary, type GoalProgress } from "@/components/today-view";
 import { FollowUps, type FollowUpItem } from "@/components/follow-ups";
 import { ItemDetail, kindOf } from "@/components/item-detail";
 import { SoundSettings } from "@/components/reminder-sound";
-import { type PlanSlot } from "@/lib/plan-day";
-import type { Reply } from "@/lib/planning-assistant";
+import { Badge, Fields, Modal, TimelineBadge, validHabitDetails } from "@/components/plan-editor";
 import { habitStreaks, weekStart, weekTotals } from "@/lib/streaks";
 
 type CalendarMode = "Day" | "Week" | "Month" | "Agenda";
 const calendarModes: CalendarMode[] = ["Day", "Week", "Month", "Agenda"];
 type PlannerView = "Calendar" | "Board" | "Timeline" | "Scheduled" | "All habits" | "Tasks" | "Inbox" | "Journal";
-const icons: Record<string, typeof Leaf> = {
-  Health: HeartPulse,
-  Routines: Clock,
-  Wellness: Footprints,
-  Learning: BookOpen,
-  Mindfulness: Flower2,
-  Work: Briefcase,
-  Personal: Leaf,
-};
-function Badge({ cat }: { cat: string }) {
-  const Icon = icons[cat] || Leaf;
-  return (
-    <span className="badge" data-category={cat} aria-hidden="true">
-      <Icon size={21} />
-    </span>
-  );
-}
-function TimelineBadge({ row }: { row: Row }) {
-  const task = isTask(row);
-  const Icon = task ? ListTodo : Repeat2;
-  return (
-    <span className="timeline-badge" data-kind={task ? "task" : "habit"} aria-hidden="true">
-      <Icon size={16} />
-    </span>
-  );
-}
 type InstallPromptEvent = Event & { prompt: () => Promise<unknown> };
-function Modal({
-  title,
-  close,
-  children,
-}: {
-  title: string;
-  close: () => void;
-  children: React.ReactNode;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    ref.current?.showModal();
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      aria-label={title}
-      onCancel={close}
-      onClick={(e) => {
-        if (e.target === ref.current) close();
-      }}
-    >
-      <div className="row dialog-heading">
-        <h2>{title}</h2>
-        <button className="iconbtn" onClick={close} aria-label="Close dialog">
-          <X />
-        </button>
-      </div>
-      {children}
-    </dialog>
-  );
-}
-function Fields({
-  h,
-  change,
-  editing = false,
-  typeChosen = false,
-  allowInbox = false,
-}: {
-  h: Habit;
-  change: (h: Habit) => void;
-  editing?: boolean;
-  /** Add already asked for a reminder, goal, learning or follow-up. */
-  typeChosen?: boolean;
-  allowInbox?: boolean;
-}) {
-  const [showNote] = useState(Boolean(h.planNote));
-  const selected = classification(h);
-  const options = topics(selected.category);
-  const rule = h.inDay;
-  const times = slotTimes(h.time, rule);
-  const task = isTask(h);
-  const [stepsText, setStepsText] = useState(() => (h.steps ?? []).map((step) => step.text).join("\n"));
-  const hasHabitOptions = !task || !!(rule || h.goal || h.reviewPreviousDay || h.checkInStyle);
-  return (
-    <div className="fields plan-fields">
-      {!editing && !typeChosen && (
-        <div className="plan-type" role="group" aria-label="Item type">
-          <button type="button" aria-pressed={!task}
-            onClick={() => task && change({ ...h, repeat: "Daily" })}>
-            Habit
-          </button>
-          <button type="button" aria-pressed={task}
-            onClick={() => !task && change({
-              ...h, repeat: "Once", weekdays: undefined, dayInterval: undefined,
-              inDay: undefined, rolling: undefined, goal: undefined,
-              reviewPreviousDay: undefined, checkInStyle: undefined,
-            })}>
-            Task
-          </button>
-        </div>
-      )}
-      <label>
-        Name
-        <input
-          autoFocus
-          required
-          maxLength={160}
-          value={h.title}
-          placeholder={task ? "e.g. Insurance claim" : "e.g. BP medicine"}
-          onChange={(e) => change({ ...h, title: e.target.value })}
-        />
-      </label>
-      {task && (() => {
-        // A follow-up can come round again, counted from the last time, like a hospital visit.
-        const every = h.followUp?.every;
-        const last = h.followUp?.log?.map((entry) => entry.day).sort().at(-1) ?? "";
-        const today = indiaDay();
-        const setEvery = (next: typeof every) => {
-          const followUp = { ...h.followUp, every: next };
-          if (!next) delete followUp.every;
-          change({ ...h, followUp, ...(next && last ? { start: nextFollowUp(last, next) } : {}) });
-        };
-        return (
-          <div className="followup-fields">
-            <div className="pair">
-              <label>
-                Repeats
-                <select value={every ? every.unit : "once"} onChange={(e) => {
-                  const unit = e.target.value;
-                  setEvery(unit === "once" ? undefined : { n: every?.n ?? (unit === "month" ? 3 : 1), unit: unit as "day" | "week" | "month" });
-                }}>
-                  <option value="once">Once</option>
-                  <option value="day">Every few days</option>
-                  <option value="week">Every few weeks</option>
-                  <option value="month">Every few months</option>
-                </select>
-              </label>
-              {every && (
-                <label>
-                  Every how many {every.unit}s?
-                  <input type="number" min={1} max={36} required value={every.n}
-                    onChange={(e) => setEvery({ ...every, n: Math.max(1, Math.min(36, Math.round(Number(e.target.value) || 1))) })} />
-                </label>
-              )}
-            </div>
-            {every && (
-              <label>
-                Last time (optional)
-                <input type="date" max={today} value={last} onChange={(e) => {
-                  const day = e.target.value;
-                  const log = day ? [...(h.followUp?.log ?? []).filter((entry) => entry.day !== last), { day }] : (h.followUp?.log ?? []).filter((entry) => entry.day !== last);
-                  change({ ...h, followUp: { ...h.followUp, log }, ...(day ? { start: nextFollowUp(day, every) } : {}) });
-                }} />
-              </label>
-            )}
-            {every && last && h.start && (
-              <p className="interval-preview">
-                {daysBetween(last, today)} days since the last time · next on {displayDay(h.start, { day: "numeric", month: "short", year: "numeric" })}
-                {h.start >= today ? ", in " + daysBetween(today, h.start) + " days" : ", overdue by " + daysBetween(h.start, today) + " days"}
-              </p>
-            )}
-          </div>
-        );
-      })()}
-      {!task && wantsLog(h) && (
-        <div className="pair">
-          <label>
-            Practise, minutes a day
-            <input type="number" min={0} max={600} value={h.practise ?? ""} placeholder="0"
-              onChange={(e) => change({ ...h, practise: Math.max(0, Math.min(600, Math.round(Number(e.target.value) || 0))) || undefined })} />
-          </label>
-          <label>
-            A practice note covers (optional)
-            <input maxLength={120} value={h.prompt ?? ""} placeholder="e.g. entry, exit, why, lesson"
-              onChange={(e) => change({ ...h, prompt: e.target.value || undefined })} />
-          </label>
-        </div>
-      )}
-      <div className="pair">
-        <label>
-          {task ? (h.followUp?.every ? "Next time" : "Follow up on") : h.reviewPreviousDay ? "First day to track" : "Start date"}
-          <input
-            type="date"
-            required={!task || !allowInbox}
-            value={h.start}
-            onChange={(e) => {
-              const start = e.target.value;
-              change({ ...h, start, time: task && !start ? "" : h.time });
-            }}
-          />
-        </label>
-        <label>
-          {h.reviewPreviousDay
-            ? "Next-day reminder · IST"
-            : rule
-              ? "First check-in · IST"
-              : task ? "Reminder · IST" : "Check-in · IST"}
-          <input
-            type="time"
-            disabled={isInboxTask(h)}
-            required={!!rule || !!h.reviewPreviousDay}
-            value={h.time}
-            onChange={(e) => change({ ...h, time: e.target.value })}
-          />
-        </label>
-      </div>
-      {!!h.time && !h.inDay && !h.reviewPreviousDay && (
-        <label>
-          Length on the calendar
-          <select
-            value={h.duration ?? ""}
-            onChange={(e) => change({ ...h, duration: e.target.value ? Number(e.target.value) : undefined })}
-          >
-            <option value="">Default ({durationLabel(DEFAULT_DURATION)})</option>
-            {durationChoices.map((choice) => (
-              <option key={choice} value={choice}>{durationLabel(choice)}</option>
-            ))}
-          </select>
-        </label>
-      )}
-      <label className="confirmkey">
-        <input
-          type="checkbox"
-          checked={wantsLog(h)}
-          onChange={(e) => change({ ...h, journal: e.target.checked })}
-        />{" "}
-        Ask what I learned and my next step when I mark it done
-      </label>
-      <label className="confirmkey">
-        <input
-          type="checkbox"
-          checked={isTracked(h)}
-          onChange={(e) => change({ ...h, track: e.target.checked ? undefined : false })}
-        />{" "}
-        Track progress (counts in Analytics, streaks and goals). Untick for a reminder only.
-      </label>
-      {task && (
-        <label>
-          Steps, one per line (up to {STEP_LIMIT})
-          <textarea
-            rows={3}
-            placeholder={"Gather documents\nFill the form\nSubmit"}
-            value={stepsText}
-            onChange={(e) => {
-              setStepsText(e.target.value);
-              const steps = stepsFromText(e.target.value, h.steps);
-              change({ ...h, steps: steps.length ? steps : undefined });
-            }}
-          />
-        </label>
-      )}
-      {allowInbox && isInboxTask(h) && <small className="inbox-hint">Without a date, this task stays in your Inbox.</small>}
-      {!task && (
-        <label>
-          Repeat
-          <select
-            value={h.repeat}
-            onChange={(e) =>
-              change({
-                ...h,
-                repeat: e.target.value,
-                weekdays: e.target.value === "Custom days"
-                  ? h.weekdays ?? [dateObj(h.start).getUTCDay() || 0]
-                  : undefined,
-                dayInterval: e.target.value === "Every N days" ? h.dayInterval ?? 2 : undefined,
-              })
-            }
-          >
-            {frequencies.filter((x) => x !== "Once").map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-        </label>
-      )}
-      {h.repeat === "Custom days" && (
-        <fieldset>
-          <legend>Days of the week</legend>
-          <div className="choices">
-            {[1, 2, 3, 4, 5, 6, 0].map((day) => (
-              <button
-                key={day}
-                type="button"
-                aria-pressed={h.weekdays?.includes(day) ?? false}
-                onClick={() => {
-                  const days = h.weekdays ?? [];
-                  change({
-                    ...h,
-                    weekdays: days.includes(day) ? days.filter((n) => n !== day) : [...days, day],
-                  });
-                }}
-              >
-                {weekdayNames[day]}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-      )}
-      {h.repeat === "Every N days" && (
-        <label>
-          Repeat every (days)
-          <input type="number" min="2" max="365" step="1" required
-            value={h.dayInterval || ""}
-            onChange={(event) => change({ ...h, dayInterval: event.target.valueAsNumber || 0 })}
-          />
-        </label>
-      )}
-      <details className="plan-options">
-        <summary>{task ? "Category and options" : "Category and check-in options"}</summary>
-        <div className="plan-option-fields">
-          <label>
-            Category
-            <select
-              value={h.autoCategory ? "auto" : h.category}
-              onChange={(e) =>
-                change({
-                  ...h,
-                  autoCategory: e.target.value === "auto",
-                  category:
-                    e.target.value === "auto"
-                      ? selected.category
-                      : e.target.value,
-                  subcategory: undefined,
-                })
-              }
-            >
-              <option value="auto">
-                Automatic ·{" "}
-                {h.autoCategory ? selected.category : "use task and time"}
-              </option>
-              {categories.map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </select>
-          </label>
-        {h.autoCategory ? (
-          <p className="category-result" aria-live="polite">
-            Suggested category{" "}
-            <strong>
-              {selected.category} → {selected.subcategory}
-            </strong>
-          </p>
-        ) : (
-          <label>
-            Subcategory
-            <select
-              value={selected.subcategory}
-              onChange={(e) => change({ ...h, subcategory: e.target.value })}
-            >
-              {!options.some((t) => t.name === "General") && (
-                <option>General</option>
-              )}
-              {options.map((t) => (
-                <option key={t.name}>{t.name}</option>
-              ))}
-            </select>
-          </label>
-        )}
-          {hasHabitOptions && (
-            <>
-              <label className="interval-switch">
-                <input
-                  type="checkbox"
-                  checked={Boolean(h.goal)}
-                  disabled={h.checkInStyle === "watched-missed"}
-                  onChange={(event) => change({
-                    ...h,
-                    goal: event.target.checked ? { target: 0, unit: "", period: "Week" } : undefined,
-                  })}
-                />
-                Track a numeric goal
-              </label>
-              {h.goal && (
-                <div className="pair goal-fields">
-                  <label>Target
-                    <input type="number" required step="any" min="0.000001" max="1000000" placeholder="e.g. 180"
-                      value={h.goal.target || ""}
-                      onChange={(event) => change({ ...h, goal: { ...h.goal!, target: event.target.valueAsNumber || 0 } })}
-                    />
-                  </label>
-                  <label>Unit
-                    <input required maxLength={20} placeholder="e.g. minutes"
-                      value={h.goal.unit}
-                      onChange={(event) => change({ ...h, goal: { ...h.goal!, unit: event.target.value } })}
-                    />
-                  </label>
-                  <label>Per
-                    <select value={h.goal.period}
-                      onChange={(event) => change({ ...h, goal: { ...h.goal!, period: event.target.value as (typeof goalPeriods)[number] } })}
-                    >
-                      {goalPeriods.map((period) => <option key={period}>{period}</option>)}
-                    </select>
-                  </label>
-                </div>
-              )}
-              {h.goal && <small>For 180 minutes a week, enter 180 as the target and minutes as the unit.</small>}
-              <label>
-                Check-in buttons
-                <select
-                  value={h.checkInStyle ?? "standard"}
-                  onChange={(e) =>
-                    change({
-                      ...h,
-                      checkInStyle:
-                        e.target.value === "watched-missed"
-                          ? "watched-missed"
-                          : undefined,
-                      goal: e.target.value === "watched-missed" ? undefined : h.goal,
-                    })
-                  }
-                >
-                  <option value="standard">Done / Skip</option>
-                  <option value="watched-missed">Watched / Missed</option>
-                </select>
-              </label>
-              {h.checkInStyle === "watched-missed" && (
-                <p className="interval-preview">
-                  Missed counts toward your completion rate. Watched logs a lapse.
-                </p>
-              )}
-              <label className="interval-switch">
-                <input
-                  type="checkbox"
-                  checked={!!h.reviewPreviousDay}
-                  disabled={!!rule}
-                  onChange={(e) => {
-                    const reviewPreviousDay = e.target.checked;
-                    const today = indiaDay();
-                    const start =
-                      !editing &&
-                      h.start === (reviewPreviousDay ? today : moveDay(today, -1))
-                        ? reviewPreviousDay
-                          ? moveDay(today, -1)
-                          : today
-                        : h.start;
-                    change({
-                      ...h,
-                      reviewPreviousDay,
-                      start,
-                      time: reviewPreviousDay ? h.time || "08:00" : h.time,
-                    });
-                  }}
-                />
-                Review the previous day
-              </label>
-              {h.reviewPreviousDay && (
-                <p className="interval-preview">
-                  A check-in the next day is saved under the date you’re reviewing.
-                </p>
-              )}
-              <label className="interval-switch">
-                <input
-                  type="checkbox"
-                  checked={!!rule}
-                  disabled={!!h.reviewPreviousDay}
-                  onChange={(e) => {
-                    if (e.target.checked)
-                      change({
-                        ...h,
-                        time: h.time || "08:00",
-                        inDay: { hours: 2, count: 5 },
-                        rolling: true,
-                      });
-                    else {
-                      const single = { ...h };
-                      delete single.inDay;
-                      delete single.rolling;
-                      change(single);
-                    }
-                  }}
-                />
-                Repeat within the day
-              </label>
-              {rule && (
-                <>
-                  <label>
-                    Calculate next reminder
-                    <select
-                      value={h.rolling ? "actual" : "fixed"}
-                      onChange={(e) => {
-                        const rolling = e.target.value === "actual";
-                        change({
-                          ...h,
-                          rolling,
-                          inDay: rolling
-                            ? {
-                                hours: rule.hours,
-                                count: "count" in rule ? rule.count : 5,
-                              }
-                            : rule,
-                        });
-                      }}
-                    >
-                      <option value="fixed">From scheduled times</option>
-                      <option value="actual">From last actual check-in</option>
-                    </select>
-                  </label>
-                  <div className="pair">
-                    <label>
-                      Interval (hours)
-                      <input
-                        type="number"
-                        required
-                        min="1"
-                        max="12"
-                        step="1"
-                        value={rule.hours || ""}
-                        onChange={(e) =>
-                          change({
-                            ...h,
-                            inDay: { ...rule, hours: Number(e.target.value) },
-                          })
-                        }
-                      />
-                    </label>
-                    <label>
-                      Stop repeating
-                      <select
-                        disabled={!!h.rolling}
-                        value={"until" in rule ? "until" : "count"}
-                        onChange={(e) =>
-                          change({
-                            ...h,
-                            inDay:
-                              e.target.value === "until"
-                                ? { hours: rule.hours, until: times.at(-1) || "18:00" }
-                                : { hours: rule.hours, count: times.length || 2 },
-                          })
-                        }
-                      >
-                        <option value="until">At end time</option>
-                        <option value="count">After a number of check-ins</option>
-                      </select>
-                    </label>
-                  </div>
-                  {"until" in rule ? (
-                    <label>
-                      End time · IST
-                      <input
-                        type="time"
-                        required
-                        min={h.time}
-                        value={rule.until}
-                        onChange={(e) =>
-                          change({
-                            ...h,
-                            inDay: { hours: rule.hours, until: e.target.value },
-                          })
-                        }
-                      />
-                    </label>
-                  ) : (
-                    <label>
-                      Check-ins per day
-                      <input
-                        type="number"
-                        required
-                        min="2"
-                        max="24"
-                        step="1"
-                        value={rule.count || ""}
-                        onChange={(e) =>
-                          change({
-                            ...h,
-                            inDay: { hours: rule.hours, count: Number(e.target.value) },
-                          })
-                        }
-                      />
-                    </label>
-                  )}
-                  <p
-                    className={times.length ? "interval-preview" : "interval-error"}
-                    aria-live="polite"
-                  >
-                    {times.length
-                      ? times.length +
-                        (h.rolling ? " planned check-ins · " : " check-ins · ") +
-                        times.map(displayTime).join(", ")
-                      : "Choose an interval and times that fit at least two check-ins before midnight."}
-                  </p>
-                  {h.rolling && (
-                    <small>
-                      Only the next check-in rings. Recording the actual time moves the
-                      remaining reminders. Check-ins that would fall after midnight are
-                      omitted for that day.
-                    </small>
-                  )}
-                </>
-              )}
-            </>
-          )}
-        </div>
-      </details>
-      <details className="plan-note-section" open={showNote}>
-        <summary>Note</summary>
-        <textarea
-          aria-label="Note"
-          placeholder="Add a note…"
-          value={h.planNote ?? ""}
-          maxLength={planNoteLimit}
-          rows={3}
-          onChange={(e) => change({ ...h, planNote: e.target.value })}
-        />
-      </details>
-    </div>
-  );
-}
-function validHabitDetails(habit: Habit) {
-  const interval = habit.dayInterval ?? 0;
-  return Boolean(habit.title.trim() && (habit.start || isInboxTask(habit))) &&
-    (habit.planNote?.length ?? 0) <= planNoteLimit &&
-    slotTimes(habit.time, habit.inDay).length > 0 &&
-    (habit.repeat !== "Every N days" || (Number.isInteger(interval) && interval >= 2 && interval <= 365)) &&
-    (habit.repeat !== "Custom days" || Boolean(habit.weekdays?.length)) &&
-    (!habit.goal || (validQuantity(habit.goal.target) && validUnit(habit.goal.unit)));
-}
 export default function App() {
   useAudioUnlock();
   const android = useAndroidBridge();
@@ -772,23 +135,16 @@ export default function App() {
   }, []);
   const journal = useMemo(() => indexJournal(events), [events]);
   const healthSaved = useMemo(() => savedHealth(events), [events]);
-  const savedHabits = useMemo(
-    () => journal.current.filter((item) => !item.archived && !isTask(item)),
-    [journal],
-  );
   const tasks = useMemo(() => journal.taskRows(), [journal]);
   const inbox = journal.current.filter((item) => !item.archived && isInboxTask(item)).reverse();
   const openTasks = tasks.filter((row) => row.status === "Pending");
   const closedTasks = tasks.filter((row) => row.status !== "Pending").reverse();
-  const savedPlansView = savedHabits.length ? "All habits" : tasks.length ? "Tasks" : "Inbox";
   const [tab, setTab] = useState("Today"),
     [day, setDay] = useState(indiaDay),
     [now, setNow] = useState(() => new Date()),
     [view, setView] = useState<PlannerView>("Calendar"),
     [calendarMode, setCalendarMode] = useState<CalendarMode>("Day"),
     [skipAsk, setSkipAsk] = useState(false),
-    [timelineShift, setTimelineShift] = useState(0),
-    [planAsk, setPlanAsk] = useState<{ day: string; slots: PlanSlot[]; left: string[] } | null>(null),
     [habitScope, setHabitScope] = useState<{ row: Row; patch: Partial<Habit>; text: string } | null>(null),
     [logAsk, setLogAsk] = useState<Row | null>(null),
     [logLearned, setLogLearned] = useState(""),
@@ -796,7 +152,6 @@ export default function App() {
     [logRating, setLogRating] = useState(0),
     [logAddTask, setLogAddTask] = useState(true),
     [logDate, setLogDate] = useState(""),
-    [journalTopic, setJournalTopic] = useState(""),
     [calendarOpen, setCalendarOpen] = useState<string | null>(null),
     [draft, setDraft] = useState<Habit | null>(null),
     [draftGoal, setDraftGoal] = useState<GoalArea | null>(null),
@@ -804,8 +159,6 @@ export default function App() {
     [laterDate, setLaterDate] = useState<string | null>(null),
     [laterFailed, setLaterFailed] = useState(false),
     [editing, setEditing] = useState(false),
-    [turns, setTurns] = useState<{ question: string; reply: Reply }[]>([]),
-    [proposals, setProposals] = useState<Habit[]>([]),
     [toast, setToast] = useState(""),
     [undo, setUndo] = useState<{ message: string; run: () => Promise<boolean> } | null>(null),
     [dashboardDay, setDashboardDay] = useState(indiaDay),
@@ -827,8 +180,7 @@ export default function App() {
     requireAmount?: boolean;
   } | null>(null);
   const [recordError, setRecordError] = useState("");
-  const today = indiaDay(now),
-    rows = journal.checkIns(day);
+  const today = indiaDay(now);
   const todayProgress = useMemo(() => {
     const list = journal.checkIns(today).filter((r) => !r.outsideDay && isTracked(r));
     return { done: list.filter((r) => r.status === "Done").length, total: list.length };
@@ -847,8 +199,9 @@ export default function App() {
     const currentTime = now.getTime();
     for (let offset = 0; offset < 30; offset++) {
       for (const row of journal.checkIns(moveDay(today, offset))) {
-        const alertTime = advanceReminderAt(row);
-        if (alertTime !== undefined && alertTime > currentTime - 60_000) times.add(alertTime);
+        // Ring 10 minutes early, and again at the time itself.
+        for (const alertTime of alertMoments(row))
+          if (alertTime > currentTime - 60_000) times.add(alertTime);
       }
     }
     return [...times].sort((a, b) => a - b);
@@ -861,17 +214,9 @@ export default function App() {
     if (previous !== today)
       setDay((current) => (current === previous ? today : current));
   }, [today]);
-  const plannerEnd = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    const panel = plannerEnd.current?.parentElement;
-    if (panel) panel.scrollTop = panel.scrollHeight;
-  }, [turns]);
   const monday = moveDay(day, -((dateObj(day).getUTCDay() + 6) % 7)),
     todayRows = journal.checkIns(today),
     due = todayRows.filter((r) => isOverdue(r, now));
-  const timeline = tab === "Planner" && view === "Scheduled" && day === today
-    ? todayTimeline(todayRows, now)
-    : null;
   // The calendar keeps only the tapped block's key, so its details stay current.
   const calendarRow = calendarOpen
     ? (() => {
@@ -881,6 +226,11 @@ export default function App() {
       })()
     : undefined;
   const sounded = useRef(new Set<string>());
+  // When a reminder alerts: 10 minutes early, and at its time.
+  const alertMoments = (row: Row) => {
+    const early = advanceReminderAt(row);
+    return early === undefined ? [] : [early, reminderAt(row)];
+  };
   const notified = useRef(new Set<string>());
   const [dismissed, setDismissed] = useState<string[]>([]);
   const dueKey = (row: Row) => [row.id, row.day, row.slot, row.time].join("|");
@@ -909,14 +259,17 @@ export default function App() {
   useEffect(() => {
     if (android) return;
     if (document.visibilityState === "visible") {
+      // Chime for each alert moment reached in the last 15 minutes that hasn't sounded yet,
+      // so opening the app shortly after a reminder still plays it.
       const currentTime = now.getTime();
-      const unheard = [...journal.checkIns(today), ...journal.checkIns(moveDay(today, 1))].filter((row) => {
-        const time = advanceReminderAt(row);
-        return time !== undefined && time <= currentTime && currentTime - time < 60_000 &&
-          !sounded.current.has(dueKey(row));
-      });
+      const unheard: string[] = [];
+      for (const row of [...journal.checkIns(today), ...journal.checkIns(moveDay(today, 1))])
+        for (const moment of alertMoments(row)) {
+          const key = dueKey(row) + "|" + moment;
+          if (moment <= currentTime && currentTime - moment < 15 * 60_000 && !sounded.current.has(key)) unheard.push(key);
+        }
       if (unheard.length && soundEnabled() && ring()) {
-        for (const row of unheard) sounded.current.add(dueKey(row));
+        for (const key of unheard) sounded.current.add(key);
       }
       return;
     }
@@ -1090,49 +443,6 @@ export default function App() {
     { label: "Follow-up", hint: "Something waiting on someone else. You choose when to chase it.", icon: Columns3,
       preset: { repeat: "Once", start: moveDay(today, 3), time: "" } },
   ];
-  // Eight weeks, starting a week before this one, with each habit's done and planned check-ins per week.
-  const weekGrid = useMemo(() => {
-    if (view !== "Timeline" || tab !== "Planner") return null;
-    const first = moveDay(weekStart(today), -7 + timelineShift * 7);
-    const weeks = Array.from({ length: 8 }, (_, i) => moveDay(first, i * 7));
-    const items = new Map<string, TimelineItem>();
-    for (let n = 0; n < 56; n++) {
-      const date = moveDay(first, n), index = Math.floor(n / 7);
-      for (const row of journal.rows(date)) {
-        if (row.outsideDay) continue;
-        const item = items.get(row.id) ?? {
-          id: row.id, title: row.title, category: row.category, task: isTask(row),
-          weeks: weeks.map(() => ({ done: 0, total: 0 })),
-        };
-        item.weeks[index].total += 1;
-        if (row.status === "Done") item.weeks[index].done += 1;
-        items.set(row.id, item);
-      }
-    }
-    return { weeks, items: [...items.values()].sort((a, b) => Number(a.task) - Number(b.task) || a.title.localeCompare(b.title)) };
-  }, [view, tab, today, timelineShift, journal]);
-  // The board lists dated tasks: open ones in To do or Doing, and those finished in the last two weeks.
-  const boardCards = useMemo<Record<BoardColumn, Row[]>>(() => {
-    const doing = new Set(journal.current.filter((item) => item.doing && !item.archived).map((item) => item.id));
-    const since = moveDay(today, -14);
-    const latest = (row: Row): Row => ({ ...row, steps: journal.current.find((item) => item.id === row.id)?.steps });
-    return {
-      todo: openTasks.filter((row) => !doing.has(row.id)).map(latest),
-      doing: openTasks.filter((row) => doing.has(row.id)).map(latest),
-      done: closedTasks.filter((row) => row.status === "Done" && row.day >= since).map(latest),
-    };
-  }, [journal, openTasks, closedTasks, today]);
-  async function applyPlanDay() {
-    const ask = planAsk;
-    if (!ask || busy) return;
-    const changes = ask.slots.flatMap((slot) => {
-      const plan = journal.current.find((item) => item.id === slot.id);
-      return plan ? [planChange({ ...plan, time: slot.time, ...(isInboxTask(plan) ? { start: ask.day } : {}) })] : [];
-    });
-    for (let i = 0; i < changes.length; i += 8) if (!(await save(changes.slice(i, i + 8)))) return;
-    setPlanAsk(null);
-    if (changes.length) setToast("Planned " + changes.length + (changes.length === 1 ? " task" : " tasks") + " for " + displayDay(ask.day, { weekday: "short", day: "numeric", month: "short" }));
-  }
   // The + and - buttons on a daily goal save the new amount as a check-in.
   async function adjustCounter(row: Row, delta: number) {
     if (busy || !row.goal) return;
@@ -1145,24 +455,6 @@ export default function App() {
       : { status: "Pending", note: "", slot: row.slot };
     await save([{ uid: crypto.randomUUID(), habit: row.id, kind: "status", day: row.day, payload }]);
   }
-  async function toggleStep(row: Row, index: number) {
-    const plan = journal.current.find((item) => item.id === row.id);
-    if (busy || !plan?.steps?.[index]) return;
-    const steps = plan.steps.map((step, i) => (i === index ? { ...step, done: !step.done } : step));
-    await save([planChange({ ...plan, steps })]);
-  }
-  async function moveCard(row: Row, to: BoardColumn) {
-    if (busy) return;
-    const plan = journal.current.find((item) => item.id === row.id);
-    if (!plan) return;
-    if (to === "done") {
-      if (row.status !== "Done") await mark(row, "Done");
-      return;
-    }
-    if (row.status === "Done" && !(await mark(row, "Pending"))) return;
-    if (Boolean(plan.doing) === (to === "doing")) return;
-    await save([planChange({ ...plan, doing: to === "doing" ? true : undefined })]);
-  }
   const calendarRows = useCallback(
     (date: string) => journal.checkIns(date).filter((row) => isTracked(row) || row.status !== "Done"),
     [journal],
@@ -1174,16 +466,6 @@ export default function App() {
     if (!ids.size) return new Map();
     return countGoalCheckIns(readRows(goalMapStart, today < goalMapEnd ? today : goalMapEnd).filter(isTracked), ids, today);
   }, [tab, today, goalMap, readRows]);
-  // Everything written in the learning log over the last year, newest first, grouped by topic.
-  const journalTopics = useMemo(() => {
-    if (view !== "Journal") return [];
-    const topics = new Map<string, Row[]>();
-    for (const row of readRows(moveDay(today, -365), today)) {
-      if (row.status !== "Done" || !(row.note?.trim() || row.nextStep || row.rating)) continue;
-      topics.set(row.id, [...(topics.get(row.id) ?? []), row]);
-    }
-    return [...topics.values()];
-  }, [view, readRows, today]);
   const periodRows = useMemo(
     () =>
       tab === "Analytics"
@@ -1512,15 +794,9 @@ export default function App() {
       const task = isTask(draft);
       setToast(draftGoal ? `Added to your ${draftGoal} goal` : draft.title + (editing ? " · saved" : " · added"));
       if (!editing && task && tab !== "Follow-ups") setTab("Follow-ups");
-      if (turns.at(-1)?.reply.edit?.id === draft.id) finishReview();
       setDraft(null);
       setDraftGoal(null);
     }
-  }
-  function finishReview() {
-    setTurns((old) =>
-      old.map((turn) => ({ ...turn, reply: { text: turn.reply.text } })),
-    );
   }
   async function exportExcel() {
     setExporting(true);
@@ -1847,15 +1123,13 @@ export default function App() {
                       </span>
                     </h2>
                   </div>
-                  {(view === "Scheduled" || view === "Calendar") && weekControls}
+                  {weekControls}
                 </div>
-                {(view === "Scheduled" || (view === "Calendar" && calendarMode === "Day")) && week}
+                {calendarMode === "Day" && week}
                 <div className="row listhead">
                   <h3>
-                    {view === "Calendar" && calendarMode !== "Day"
+                    {calendarMode !== "Day"
                       ? calendarRange
-                      : view !== "Scheduled" && view !== "Calendar"
-                      ? view
                       : day === today
                         ? "Today’s schedule"
                         : displayDay(day, {
@@ -1865,8 +1139,6 @@ export default function App() {
                           })}
                   </h3>
                 </div>
-                {view === "Calendar" ? (
-                  <>
                     <div className="cal-modes" role="group" aria-label="Calendar range">
                       {calendarModes.map((mode) => (
                         <button key={mode} aria-pressed={calendarMode === mode} onClick={() => setCalendarMode(mode)}>
@@ -1904,213 +1176,6 @@ export default function App() {
                     {state === "Cloud synced" && !journal.current.some((h) => !h.archived) && (
                       <p className="empty">Nothing planned yet. Use <b>Add habit or task</b> to fill your calendar.</p>
                     )}
-                  </>
-                ) : view === "Timeline" ? (
-                  weekGrid && (
-                    <TimelineView
-                      weeks={weekGrid.weeks}
-                      today={today}
-                      items={weekGrid.items}
-                      onPrev={() => setTimelineShift((n) => n - 4)}
-                      onNext={() => setTimelineShift((n) => n + 4)}
-                      onThisWeek={() => setTimelineShift(0)}
-                    />
-                  )
-                ) : view === "Board" ? (
-                  <BoardView
-                    cards={boardCards}
-                    today={today}
-                    busy={busy}
-                    onMove={(row, to) => void moveCard(row, to)}
-                    onToggleStep={(row, index) => void toggleStep(row, index)}
-                    onOpen={(row) => setCalendarOpen(`${row.id}|${row.day}|${row.slot}`)}
-                  />
-                ) : view === "Journal" ? (
-                  journalTopics.length ? (
-                    <div className="journal-projects">
-                      <label className="journal-filter">
-                        Topic{" "}
-                        <select value={journalTopic} onChange={(e) => setJournalTopic(e.target.value)}>
-                          <option value="">All topics</option>
-                          {journalTopics.map((entries) => (
-                            <option key={entries[0].id} value={entries[0].id}>{entries[0].title}</option>
-                          ))}
-                        </select>
-                      </label>
-                      {journalTopics
-                        .filter((entries) => !journalTopic || entries[0].id === journalTopic)
-                        .map((entries) => (
-                          <section className="journal-project" key={entries[0].id} data-category={entries[0].category}>
-                            <h3>{entries[0].title}</h3>
-                            <small>
-                              {entries.length} {entries.length === 1 ? "entry" : "entries"} · since{" "}
-                              {displayDay(entries[entries.length - 1].day, { day: "numeric", month: "short", year: "numeric" })}
-                            </small>
-                            <RatingChart entries={entries} />
-                            <ol className="journal-timeline">
-                              {entries.map((entry) => (
-                                <li key={entry.day + entry.slot}>
-                                  <time dateTime={entry.day}>
-                                    {displayDay(entry.day, { weekday: "short", day: "numeric", month: "short" })}
-                                  </time>
-                                  {entry.rating && (
-                                    <span className="journal-rating" title={entry.rating + " of 5"}>
-                                      {"★".repeat(entry.rating) + "☆".repeat(5 - entry.rating)}
-                                    </span>
-                                  )}
-                                  {entry.note?.trim() && <p>{entry.note}</p>}
-                                  {entry.nextStep && <p className="journal-next"><b>Next:</b> {entry.nextStep}</p>}
-                                </li>
-                              ))}
-                            </ol>
-                          </section>
-                        ))}
-                    </div>
-                  ) : (
-                    <p className="empty">
-                      Nothing in your journal yet. When you mark a Learning task done, write what you learned and your next
-                      small step, and the story of each topic builds up here.
-                    </p>
-                  )
-                ) : view === "Scheduled" ? (
-                  rows.length ? (
-                    timeline ? (
-                      <div className="today-timeline">
-                        {timeline.groups.map((group) => (
-                          <section className="timeline-group" aria-label={group.title} key={group.title}>
-                            <h4>{group.title}</h4>
-                            {group.rows.map((row) => renderScheduledRow(row, false, true))}
-                          </section>
-                        ))}
-                        {([
-                          ["Outside today", timeline.outsideToday],
-                          ["Skipped", timeline.skipped],
-                          ["Completed", timeline.completed],
-                        ] as const).map(([title, items]) => items.length > 0 && (
-                          <details className="timeline-results" key={title}>
-                            <summary>{title} <span>{items.length}</span></summary>
-                            {items.map((row) => renderScheduledRow(row, false, true))}
-                          </details>
-                        ))}
-                      </div>
-                    ) : rows.map((row) => renderScheduledRow(row))
-                  ) : (
-                    <div className="empty">
-                      <span className="empty-icon">
-                        <Sprout />
-                      </span>
-                      <p>
-                        {state === "Connecting"
-                          ? "Loading your journal…"
-                          : `Nothing scheduled for ${day === today ? "today" : "this day"}.`}
-                      </p>
-                      {state === "Cloud synced" &&
-                        (journal.current.some((h) => !h.archived) ? (
-                          <button
-                            className="linkbtn"
-                            onClick={() => setView(savedPlansView)}
-                          >
-                            {savedPlansView === "All habits" ? "See all saved habits" : `See ${savedPlansView}`}
-                          </button>
-                        ) : (
-                          <button
-                            className="linkbtn"
-                            onClick={() => setAccess(true)}
-                          >
-                            Open a journal from another device
-                          </button>
-                        ))}
-                    </div>
-                  )
-                ) : view === "Tasks" ? (
-                  <>
-                    {openTasks.length > 0 ? (
-                      openTasks.map((row) => renderScheduledRow(row, true))
-                    ) : (
-                      <p className="empty">{state === "Connecting" ? "Loading your journal…" : "No open tasks."}</p>
-                    )}
-                    {closedTasks.length > 0 && (
-                      <details className="closed-tasks">
-                        <summary>Closed tasks ({closedTasks.length})</summary>
-                        {closedTasks.map((row) => renderScheduledRow(row, true))}
-                      </details>
-                    )}
-                  </>
-                ) : view === "Inbox" ? (
-                  inbox.length ? inbox.map((task) => (
-                    <div className="habitrow inbox-row" key={task.id}>
-                      <Badge cat={task.category} />
-                      <div className="stretch">
-                        <b>{task.title}</b>
-                        {task.planNote && <small className="plan-note">{task.planNote}</small>}
-                      </div>
-                      <button
-                        className="secondary inbox-schedule"
-                        aria-label={"Schedule " + task.title}
-                        onClick={() => edit(task)}
-                      >
-                        <CalendarPlus size={15} aria-hidden="true" /> Schedule
-                      </button>
-                    </div>
-                  )) : (
-                    <p className="empty">{state === "Connecting" ? "Loading your journal…" : "No undated tasks in your Inbox."}</p>
-                  )
-                ) : savedHabits.length ? (
-                  savedHabits.map((h) => (
-                      <button
-                        className="habitrow wide"
-                        key={h.id}
-                        onClick={() => edit(h)}
-                      >
-                        <Badge cat={h.category} />
-                        <div className="stretch">
-                          <b>{h.title}</b>
-                          <small>
-                            {h.repeat} ·{" "}
-                            {h.inDay
-                              ? "Every " + h.inDay.hours + " hours from "
-                              : ""}
-                            {displayTime(h.time)}
-                            {h.reviewPreviousDay && " · Reviews previous day"}
-                          </small>
-                          {h.planNote && <small className="plan-note">{h.planNote}</small>}
-                        </div>
-                        <SquarePen size={17} />
-                      </button>
-                    ))
-                ) : (
-                  <div className="empty">
-                    {state === "Connecting" ? (
-                      <p>Loading your journal…</p>
-                    ) : (
-                      state === "Cloud synced" &&
-                      (events.length ? (
-                        <>
-                          <p>There are no active habits in this journal.</p>
-                          <button
-                            className="linkbtn"
-                            onClick={() => {
-                              nav("Analytics");
-                              setPeriod("all");
-                            }}
-                          >
-                            See activity history
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <p>This journal has no saved habits.</p>
-                          <button
-                            className="linkbtn"
-                            onClick={() => setAccess(true)}
-                          >
-                            Open another journal
-                          </button>
-                        </>
-                      ))
-                    )}
-                  </div>
-                )}
               </section>
             </div>
           </>
@@ -2153,6 +1218,7 @@ export default function App() {
             onLog={(row) => { setDetail({ id: row.id, log: true }); window.scrollTo(0, 0); }}
             onFollowUps={() => nav("Follow-ups")}
             onAdd={() => setChooser(true)}
+            onSound={() => setSoundOpen(true)}
           />
         )}
         {!detail && tab === "Follow-ups" && (
@@ -2708,29 +1774,6 @@ export default function App() {
           </form>
         </Modal>
       )}
-      {planAsk && (
-        <Modal title="Plan my day" close={() => setPlanAsk(null)}>
-          {planAsk.slots.length ? (
-            <>
-              <p>These fit the free gaps on {displayDay(planAsk.day, { weekday: "long", day: "numeric", month: "long" })}. Blocks already planned stay where they are.</p>
-              <ul className="plan-preview">
-                {planAsk.slots.map((slot) => (
-                  <li key={slot.id}><b>{displayTime(slot.time)}</b> {slot.title} <small>{durationLabel(slot.duration)}</small></li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <p>There is no free gap left today between 8 AM and 9 PM.</p>
-          )}
-          {planAsk.left.length > 0 && <p className="empty">No room for: {planAsk.left.join(", ")}.</p>}
-          <div className="row">
-            {planAsk.slots.length > 0 && (
-              <button type="button" className="primary" disabled={busy} onClick={() => void applyPlanDay()}>Apply plan</button>
-            )}
-            <button type="button" className="secondary" onClick={() => setPlanAsk(null)}>Cancel</button>
-          </div>
-        </Modal>
-      )}
       {habitScope && (
         <Modal title={habitScope.row.title} close={() => setHabitScope(null)}>
           <p>
@@ -2914,42 +1957,6 @@ export default function App() {
           </form>
         </Modal>
       )}
-      {proposals.length > 0 && (
-        <Modal title="Review your plan" close={() => setProposals([])}>
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (proposals.some((h) => !validHabitDetails(h)))
-                return;
-              if (await save(proposals.map((proposal) => planChange(proposal)))) {
-                setProposals([]);
-                finishReview();
-                setToast("Plan added to your planner");
-              }
-            }}
-          >
-            {proposals.map((h, i) => (
-              <Fields
-                key={h.id}
-                h={h}
-                change={(v) =>
-                  setProposals((old) => old.map((o, k) => (k === i ? v : o)))
-                }
-              />
-            ))}
-            <button
-              className="primary"
-              disabled={
-                busy ||
-                proposals.some((h) => !validHabitDetails(h))
-              }
-            >
-              Add{" "}
-              {proposals.length === 1 ? (isTask(proposals[0]) ? "task" : "habit") : proposals.length + " items"}
-            </button>
-          </form>
-        </Modal>
-      )}
       {alert && (
         <aside className="reminder-popup" aria-label="Habit reminder">
           <Bell size={19} aria-hidden="true" />
@@ -2982,11 +1989,9 @@ export default function App() {
               const keys = openAlerts.map(dueKey);
               setDismissed((old) => [...old, ...keys]);
               window.setTimeout(() => {
-                for (const key of keys) {
-                  sounded.current.delete(key);
-                  notified.current.delete(key);
-                }
+                for (const key of keys) notified.current.delete(key);
                 setDismissed((old) => old.filter((key) => !keys.includes(key)));
+                if (!android && document.visibilityState === "visible" && soundEnabled()) ring();
               }, 10 * 60_000);
               setToast("Snoozed for 10 minutes");
             }}

@@ -982,3 +982,9 @@ body::after { background: var(--page); }
   .detail { max-width: none; }
   .detail-hero, .detail-stats { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+.today-head-row { flex-direction: row !important; align-items: center; justify-content: space-between; gap: 12px; }
+.today-head-row > div { display: flex; flex-direction: column; gap: 2px; }
+.today .today-sound {
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--grove-surface); color: var(--grove-accent);
+}

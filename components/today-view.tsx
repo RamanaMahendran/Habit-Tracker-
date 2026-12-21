@@ -21,6 +21,7 @@ export function TodayView({
   onLog,
   onFollowUps,
   onAdd,
+  onSound,
 }: {
   today: string;
   now: Date;
@@ -34,6 +35,7 @@ export function TodayView({
   onLog: (row: Row) => void;
   onFollowUps: () => void;
   onAdd: () => void;
+  onSound: () => void;
 }) {
   const visible = rows.filter((row) => !isTask(row) && !row.outsideDay);
   const learning = visible.filter((row) => wantsLog(row));
@@ -47,9 +49,14 @@ export function TodayView({
 
   return (
     <div className="today">
-      <div className="today-head">
-        <h1>Today</h1>
-        <span>{displayDay(today, { weekday: "long", day: "numeric", month: "long" })}</span>
+      <div className="today-head today-head-row">
+        <div>
+          <h1>Today</h1>
+          <span>{displayDay(today, { weekday: "long", day: "numeric", month: "long" })}</span>
+        </div>
+        <button type="button" className="today-sound" aria-label="Reminder sound" title="Reminder sound" onClick={onSound}>
+          <Bell size={20} aria-hidden="true" />
+        </button>
       </div>
 
       {!empty && (

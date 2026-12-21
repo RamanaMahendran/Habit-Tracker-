@@ -588,3 +588,24 @@ console.log("Today timeline grouping and check-in eligibility checks passed.");
   assert.deepEqual(full, { placed: [], left: ["X"] });
   console.log("Plan my day checks passed.");
 }
+
+// Repeating follow-ups and learning sessions.
+{
+  const { nextFollowUp, validFollowUp, validSessions, daysBetween } = await import("../lib/habits");
+  assert.equal(nextFollowUp("2026-11-03", { n: 3, unit: "month" }), "2027-02-03");
+  assert.equal(nextFollowUp("2026-11-30", { n: 3, unit: "month" }), "2027-02-28");
+  assert.equal(nextFollowUp("2026-01-31", { n: 1, unit: "month" }), "2026-02-28");
+  assert.equal(nextFollowUp("2026-12-20", { n: 2, unit: "week" }), "2027-01-03");
+  assert.equal(nextFollowUp("2026-12-30", { n: 5, unit: "day" }), "2027-01-04");
+  assert.equal(daysBetween("2026-11-03", "2026-12-20"), 47);
+  assert.ok(validFollowUp({ every: { n: 3, unit: "month" }, log: [{ day: "2026-11-03", note: "BP 132/84" }] }));
+  assert.ok(validFollowUp({ log: [] }));
+  assert.ok(!validFollowUp({ every: { n: 0, unit: "month" } }));
+  assert.ok(!validFollowUp({ every: { n: 3, unit: "year" } }));
+  assert.ok(!validFollowUp({ log: [{ day: "3 Nov" }] }));
+  assert.ok(validSessions([{ kind: "practise", minutes: 15, note: "Two paper trades", at: "10:36" }]));
+  assert.ok(!validSessions([{ kind: "read", minutes: 15 }]));
+  assert.ok(!validSessions([{ kind: "learn", minutes: -1 }]));
+  assert.ok(!validSessions([{ kind: "learn", minutes: 10, at: "25:00" }]));
+  console.log("Follow-up and learning session checks passed.");
+}
