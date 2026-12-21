@@ -988,3 +988,17 @@ body::after { background: var(--page); }
   flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 999px;
   border: 1px solid var(--line); background: var(--grove-surface); color: var(--grove-accent);
 }
+.custom-range { display: flex; gap: 10px; flex-wrap: wrap; }
+.custom-range label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
+.period-bar { display: flex; flex-direction: column; gap: 10px; }
+.period-switch { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; }
+.detail .period-switch button, .detail-sheet .period-switch button {
+  min-height: 42px; border: 0; border-radius: 12px; background: transparent; color: var(--muted);
+  font-family: inherit; font-weight: 700; font-size: 13px;
+}
+.detail .period-switch button[aria-pressed="true"] { background: var(--grove-surface); color: var(--ink); box-shadow: 0 1px 3px #0000001a; }
+.period-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.period-nav b { font-size: 15px; text-align: center; }
+.period-nav .detail-round:disabled { opacity: .35; }
+.detail .custom-range input { min-height: 44px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--grove-surface); font-family: inherit; font-size: 14px; color: var(--ink); }
+.detail-stats-light > span { color: var(--muted); }

@@ -609,3 +609,15 @@ console.log("Today timeline grouping and check-in eligibility checks passed.");
   assert.ok(!validSessions([{ kind: "learn", minutes: 10, at: "25:00" }]));
   console.log("Follow-up and learning session checks passed.");
 }
+
+// Custom periods and Week/Month labels.
+{
+  const { periodBounds: bounds, periodLabel, hasMonthlyTrend: monthlyTrend } = await import("../lib/progress-period");
+  assert.deepEqual(bounds("Custom", "2026-12-21", "2026-12-21", { start: "2026-12-01", end: "2026-12-31" }), { start: "2026-12-01", end: "2026-12-21" });
+  assert.deepEqual(bounds("Custom", "2026-12-21", "2026-12-21"), { start: "2026-11-22", end: "2026-12-21" });
+  assert.equal(periodLabel("1 week"), "Week");
+  assert.equal(periodLabel("Year"), "Year");
+  assert.ok(monthlyTrend("Custom", { start: "2026-01-01", end: "2026-12-21" }));
+  assert.ok(!monthlyTrend("Custom", { start: "2026-12-01", end: "2026-12-21" }));
+  console.log("Custom period checks passed.");
+}

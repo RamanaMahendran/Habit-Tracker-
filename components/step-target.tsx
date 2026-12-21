@@ -107,7 +107,7 @@ export function StepTarget({
     [from, end, today, target, synced, rows],
   );
   const summary = useMemo(() => stepSummary(points, today), [points, today]);
-  const monthly = hasMonthlyTrend(period);
+  const monthly = hasMonthlyTrend(period, { start, end });
   const bars = useMemo(() => (monthly ? monthlyStepPoints(points) : points), [monthly, points]);
   const single = period === "Day";
   const future = from > today || from > end;

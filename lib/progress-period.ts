@@ -1,9 +1,15 @@
 import { dateObj, displayDay, moveDay, type Row } from "./habits";
 
-export const periods = ["Day", "1 week", "1 month", "12 months", "Year"] as const;
-export type ProgressPeriod = (typeof periods)[number];
-export const hasMonthlyTrend = (period: ProgressPeriod) => period === "Year" || period === "12 months";
+// "12 months" is kept for older links and tests; the tabs show Day, Week, Month, Year and Custom.
+export type ProgressPeriod = "Day" | "1 week" | "1 month" | "12 months" | "Year" | "Custom";
+export const periods: readonly ProgressPeriod[] = ["Day", "1 week", "1 month", "Year", "Custom"];
+export const periodLabel = (period: ProgressPeriod) =>
+  ({ "1 week": "Week", "1 month": "Month" } as Partial<Record<ProgressPeriod, string>>)[period] ?? period;
 export type DateRange = { start: string; end: string };
+const spanDays = (range: DateRange) => Math.round((dateObj(range.end).getTime() - dateObj(range.start).getTime()) / 86_400_000) + 1;
+// Long ranges are shown month by month; up to about two months, day by day.
+export const hasMonthlyTrend = (period: ProgressPeriod, range?: DateRange) =>
+  period === "Year" || period === "12 months" || (period === "Custom" && !!range && spanDays(range) > 62);
 function monthStart(date: string, offset = 0) {
   const first = dateObj(date.slice(0, 7) + "-01");
   first.setUTCMonth(first.getUTCMonth() + offset);
@@ -13,8 +19,14 @@ export function periodBounds(
   period: ProgressPeriod,
   selected: string,
   today: string,
+  custom?: DateRange,
 ) {
   if (period === "Day") return { start: selected, end: selected };
+  if (period === "Custom") {
+    const range = custom ?? { start: moveDay(today, -29), end: today };
+    const end = range.end > today ? today : range.end;
+    return { start: range.start <= end ? range.start : end, end };
+  }
   const anchor = selected > today ? today : selected;
   if (period === "Year") {
     const year = anchor.slice(0, 4);
@@ -31,6 +43,7 @@ export function periodBounds(
   return { start, end: nominalEnd > today ? today : nominalEnd };
 }
 export function shiftPeriod(period: ProgressPeriod, day: string, step: -1 | 1) {
+  if (period === "Custom") return day;
   if (period === "Day" || period === "1 week")
     return moveDay(day, (period === "Day" ? 1 : 7) * step);
   if (period === "Year") return monthStart(day.slice(0, 4) + "-01-01", 12 * step);
@@ -65,7 +78,7 @@ export function trendBuckets(
   period: ProgressPeriod,
   rows: Row[],
 ) {
-  const monthly = hasMonthlyTrend(period);
+  const monthly = hasMonthlyTrend(period, { start, end });
   const buckets = new Map<
     string,
     { day: string; label: string; total: number; done: number }

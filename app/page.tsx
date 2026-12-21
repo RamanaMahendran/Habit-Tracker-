@@ -167,7 +167,8 @@ export default function App() {
     [toast, setToast] = useState(""),
     [undo, setUndo] = useState<{ message: string; run: () => Promise<boolean> } | null>(null),
     [dashboardDay, setDashboardDay] = useState(indiaDay),
-    [dashboardPeriod, setDashboardPeriod] = useState<ProgressPeriod>("1 month"),
+    [dashboardPeriod, setDashboardPeriod] = useState<ProgressPeriod>("1 week"),
+    [dashboardCustom, setDashboardCustom] = useState<{ start: string; end: string } | undefined>(undefined),
     [area, setArea] = useState<ProductivityArea | "All">("All"),
     [activityHabit, setActivityHabit] = useState(""),
     [goalFocus, setGoalFocus] = useState<GoalArea | "">(""),
@@ -304,7 +305,7 @@ export default function App() {
         for (const row of pending) notified.current.delete(dueKey(row));
       });
   }, [android, openAlerts, journal, now, today]);
-  const bounds = periodBounds(dashboardPeriod, dashboardDay, today);
+  const bounds = periodBounds(dashboardPeriod, dashboardDay, today, dashboardCustom);
   const readRows = useCallback(
     (start: string, end: string) => {
       const result: Row[] = [];
@@ -418,8 +419,9 @@ export default function App() {
   };
   const detailPlan = detail ? journal.current.find((item) => item.id === detail.id) : undefined;
   const detailHistory = useMemo(
-    () => (detail ? readRows(moveDay(today, -400), today).filter((row) => row.id === detail.id) : []),
-    [detail, readRows, today],
+    // The item's whole history, and its plan to the end of this year for weeks and months still to come.
+    () => (detail ? readRows(journal.first, today.slice(0, 4) + "-12-31").filter((row) => row.id === detail.id) : []),
+    [detail, readRows, today, journal.first],
   );
   // Done. A follow-up dated later, or with no date, moves to today first so today can hold the check-in.
   async function finishFollowUp(item: FollowUpItem) {
@@ -1431,6 +1433,7 @@ export default function App() {
             <ProgressDashboard
               period={dashboardPeriod}
               onPeriod={changeDashboardPeriod}
+              onCustom={(range) => { setDashboardCustom(range); setLimit(50); }}
               start={bounds.start}
               end={bounds.end}
               day={dashboardDay}
