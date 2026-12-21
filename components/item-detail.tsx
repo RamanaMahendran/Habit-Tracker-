@@ -6,6 +6,8 @@ import { plural, type GoalProgress } from "@/components/today-view";
 import { checkInLabel } from "@/lib/check-in-labels";
 import { slotTimes } from "@/lib/interval";
 import { weekStart } from "@/lib/streaks";
+import { isWalkingHabit } from "@/components/walking-performance";
+import type { HealthDay } from "@/lib/health-log";
 import {
   dateObj,
   daysBetween,
@@ -53,6 +55,7 @@ export function ItemDetail({
   history,
   progress,
   dayValue,
+  health,
   busy,
   startLog,
   actions,
@@ -65,6 +68,8 @@ export function ItemDetail({
   progress?: GoalProgress;
   /** A goal's amount on a day, with Health Connect where it synced. */
   dayValue: (day: string) => number;
+  /** Health Connect totals saved for a day, for walking and steps. */
+  health?: (day: string) => HealthDay | undefined;
   busy: boolean;
   startLog?: boolean;
   actions: DetailActions;
@@ -81,7 +86,7 @@ export function ItemDetail({
         <button type="button" className="detail-edit" onClick={() => actions.onEdit(plan)}>Edit</button>
       </div>
       {kind === "reminder" && <ReminderDetail plan={plan} today={today} now={now} history={history} busy={busy} actions={actions} />}
-      {kind === "goal" && <GoalDetail plan={plan} today={today} history={history} progress={progress} dayValue={dayValue} busy={busy} actions={actions} />}
+      {kind === "goal" && <GoalDetail plan={plan} today={today} history={history} progress={progress} dayValue={dayValue} health={health} busy={busy} actions={actions} />}
       {kind === "learning" && <LearningDetail plan={plan} today={today} history={history} dayValue={dayValue} busy={busy} startLog={startLog} actions={actions} />}
       {kind === "follow-up" && <FollowUpDetail plan={plan} today={today} history={history} busy={busy} startLog={startLog} actions={actions} />}
     </div>
@@ -317,8 +322,9 @@ const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.
 const periodDays = (period: "Day" | "Week" | "Month") => (period === "Day" ? 1 : period === "Week" ? 7 : 30);
 
 /* Goals: an amount toward a target. */
-function GoalDetail({ plan, today, history, progress, dayValue, busy, actions }: {
-  plan: Habit; today: string; history: Row[]; progress?: GoalProgress; dayValue: (day: string) => number; busy: boolean; actions: DetailActions;
+function GoalDetail({ plan, today, history, progress, dayValue, health, busy, actions }: {
+  plan: Habit; today: string; history: Row[]; progress?: GoalProgress; dayValue: (day: string) => number;
+  health?: (day: string) => HealthDay | undefined; busy: boolean; actions: DetailActions;
 }) {
   const goal = plan.goal!;
   const period = usePeriod(today);
@@ -368,7 +374,6 @@ function GoalDetail({ plan, today, history, progress, dayValue, busy, actions }:
               </button>
             ))}
           </div>
-          <small className="detail-note">In {goal.unit}.{progress?.synced ? " Walks from Health Connect are added for you." : ""}</small>
         </section>
       )}
       <h2 className="detail-subhead">Progress</h2>
@@ -400,6 +405,86 @@ function GoalDetail({ plan, today, history, progress, dayValue, busy, actions }:
             Dashed line: {format(Math.round(line * 10) / 10)} {goal.unit} a {monthly ? "month" : "day"}
             {goal.period !== "Day" ? ", to reach " + format(goal.target) + " a " + goal.period.toLowerCase() : ""}. Dark bars are on track.
           </small>
+        </section>
+      )}
+      <GoalDetails plan={plan} today={today} history={history} days={countedDays} perDay={perDay} dayValue={dayValue} health={health} monthly={monthly} />
+    </>
+  );
+}
+
+/* A goal's details for the chosen period: active days, best day and, for walking, steps, distance and calories. */
+function GoalDetails({ plan, today, history, days, perDay, dayValue, health, monthly }: {
+  plan: Habit; today: string; history: Row[]; days: string[]; perDay: number;
+  dayValue: (day: string) => number; health?: (day: string) => HealthDay | undefined; monthly: boolean;
+}) {
+  const goal = plan.goal!;
+  const walking = isWalkingHabit(plan.title) && isMinutes(goal.unit);
+  const [more, setMore] = useState(false);
+  const info = days.map((day) => {
+    const row = history.find((item) => item.day === day && item.status === "Done");
+    const hc = walking ? health?.(day) : undefined;
+    const value = dayValue(day);
+    return {
+      day, value, hc,
+      logged: row?.measurement?.value ?? 0,
+      at: row?.actualTime,
+      source: hc?.minutes !== undefined ? "Health Connect" : value > 0 ? "Logged by you" : "",
+    };
+  });
+  const active = info.filter((d) => d.value > 0);
+  const onTrack = info.filter((d) => d.value >= perDay);
+  const best = active.reduce<(typeof info)[number] | undefined>((top, d) => (!top || d.value > top.value ? d : top), undefined);
+  let run = 0, longest = 0;
+  for (const d of info) { run = d.value >= perDay ? run + 1 : 0; longest = Math.max(longest, run); }
+  const sum = (pick: (hc: HealthDay) => number | undefined) =>
+    info.reduce((total, d) => total + (d.hc ? pick(d.hc) ?? 0 : 0), 0);
+  const steps = sum((hc) => hc.steps), meters = sum((hc) => hc.meters), kcal = sum((hc) => hc.kcal);
+  const synced = info.some((d) => d.hc);
+  // Pace only from days that have both minutes and distance.
+  const paceDays = info.filter((d) => d.hc?.minutes && d.hc?.meters);
+  const km = (m: number) => (m / 1000).toLocaleString("en-IN", { maximumFractionDigits: 1 });
+  const listed = [...info].reverse().filter((d) => d.value > 0 || d.hc);
+  if (!days.length) return null;
+  return (
+    <>
+      <section className="detail-card">
+        <div className="detail-card-head"><h2>Details</h2><small>{days.length === 1 ? shortDay(days[0]) : plural(days.length, "day") + " so far"}</small></div>
+        <div className="detail-facts">
+          <div><small>Active days</small><b>{active.length} of {days.length}</b></div>
+          <div><small>On track</small><b>{onTrack.length} {onTrack.length === 1 ? "day" : "days"}</b></div>
+          <div><small>Best day</small><b>{best ? format(best.value) + " " + goal.unit : "–"}</b>{best && <small>{shortDay(best.day)}</small>}</div>
+          <div><small>Longest run on track</small><b>{plural(longest, "day")}</b></div>
+          {walking && <div><small>Steps</small><b>{synced ? steps.toLocaleString("en-IN") : "–"}</b>{synced && days.length > 1 && <small>{Math.round(steps / days.length).toLocaleString("en-IN")} a day</small>}</div>}
+          {walking && <div><small>Distance</small><b>{synced && meters ? km(meters) + " km" : "–"}</b></div>}
+          {walking && <div><small>Active calories</small><b>{synced && kcal ? Math.round(kcal).toLocaleString("en-IN") + " kcal" : "–"}</b></div>}
+          {walking && <div><small>Pace</small><b>{paceDays.length ? (paceDays.reduce((t, d) => t + d.hc!.minutes!, 0) / (paceDays.reduce((t, d) => t + d.hc!.meters!, 0) / 1000)).toFixed(1) + " min/km" : "–"}</b></div>}
+        </div>
+        {walking && !synced && <small className="detail-note">Steps, distance and calories come from Health Connect in the Android app.</small>}
+      </section>
+      {!monthly && (
+        <section className="detail-list">
+          <h2>Day by day</h2>
+          {listed.length ? listed.slice(0, more ? 400 : 7).map((d) => (
+            <div key={d.day} className="detail-walk">
+              <div>
+                <b>{d.day === today ? "Today" : shortDay(d.day)}</b>
+                <span data-met={d.value >= perDay || undefined}>{format(d.value)} {goal.unit}</span>
+              </div>
+              <small>
+                {[
+                  d.source,
+                  d.hc?.steps !== undefined ? d.hc.steps.toLocaleString("en-IN") + " steps" : "",
+                  d.hc?.meters ? km(d.hc.meters) + " km" : "",
+                  d.hc?.kcal ? Math.round(d.hc.kcal) + " kcal" : "",
+                  d.hc?.minutes !== undefined && d.logged ? "your " + format(d.logged) + " " + goal.unit + " log not added" : "",
+                  !d.hc && d.at && d.day !== today ? "" : !d.hc && d.at ? "last logged " + displayTime(d.at) : "",
+                ].filter(Boolean).join(" · ")}
+              </small>
+            </div>
+          )) : <p className="follow-empty">Nothing logged in this period.</p>}
+          {listed.length > 7 && (
+            <button type="button" className="today-btn" onClick={() => setMore((value) => !value)}>{more ? "Show fewer" : "Show all " + listed.length + " days"}</button>
+          )}
         </section>
       )}
     </>

@@ -1191,6 +1191,7 @@ export default function App() {
             history={detailHistory}
             progress={detailPlan.goal && !isTask(detailPlan) ? goalProgress(detailHistory.find((row) => row.day === today) ?? { ...detailPlan, status: "Pending", day: today, slot: "", next: false, outsideDay: false }) : undefined}
             dayValue={dayValue(detailPlan, detailHistory)}
+            health={(date) => healthSaved.get(date)}
             busy={busy}
             startLog={detail.log}
             actions={{
