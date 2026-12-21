@@ -3,6 +3,7 @@ import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   hasMonthlyTrend,
   periods,
+  periodLabel,
   shiftPeriod,
   trendBuckets,
   type ProgressPeriod,
@@ -290,9 +291,12 @@ export function ProgressDashboard({
   onSetStepGoal,
   healthSaved,
   onHealthRead,
+  onCustom,
 }: {
   period: ProgressPeriod;
   onPeriod: (p: ProgressPeriod) => void;
+  /** Custom period: a new From or To date. */
+  onCustom?: (range: { start: string; end: string }) => void;
   start: string;
   end: string;
   day: string;
@@ -398,7 +402,20 @@ export function ProgressDashboard({
             {period === "Day" ? "Progress by category" : "Progress by time"}
           </h2>
         </div>
-        {period === "Year" ? (
+        {period === "Custom" ? (
+          <div className="custom-range">
+            <label>
+              From
+              <input type="date" max={end} value={start}
+                onChange={(e) => e.target.value && e.target.validity.valid && onCustom?.({ start: e.target.value, end })} />
+            </label>
+            <label>
+              To
+              <input type="date" min={start} max={today} value={end}
+                onChange={(e) => e.target.value && e.target.validity.valid && onCustom?.({ start, end: e.target.value })} />
+            </label>
+          </div>
+        ) : period === "Year" ? (
           <label>
             Calendar year
             <select
@@ -443,11 +460,11 @@ export function ProgressDashboard({
             key={p}
             onClick={() => selectPeriod(p)}
           >
-            {p}
+            {periodLabel(p)}
           </button>
         ))}
       </div>
-      {period !== "Day" && (
+      {period !== "Day" && period !== "Custom" && (
         <div className="period-dates">
           <button
             className="iconbtn"
@@ -511,7 +528,7 @@ export function ProgressDashboard({
       {scheduled.length ? (
         <>
           {period !== "Day" && <BandBars rows={scheduled} />}
-          {hasMonthlyTrend(period) && (
+          {hasMonthlyTrend(period, { start, end }) && (
             <div className="period-trend">
               <div className="completion-heading">
                 <h3>Monthly completion</h3>
@@ -571,6 +588,7 @@ export function ProgressDashboard({
       {walkingSelected && (
         <WalkingPerformance
           start={start}
+          end={end}
           period={period}
           completedDays={walkingDays}
           data={walkingReport}

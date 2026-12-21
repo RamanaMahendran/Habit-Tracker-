@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState, type FormEvent } from "react";
-import { ChevronLeft, Download, Minus, Plus, Printer } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Minus, Plus, Printer } from "lucide-react";
 import { counterStep } from "@/components/goal-counters";
 import { plural, type GoalProgress } from "@/components/today-view";
 import { checkInLabel } from "@/lib/check-in-labels";
@@ -125,47 +125,99 @@ function Ring({ percent, big, small, tone = "accent" }: { percent: number; big: 
   );
 }
 
+/* The period switch shared by every item page: Day, Week, Month, Year or Custom. Week by default. */
+type Span = "Day" | "Week" | "Month" | "Year" | "Custom";
+const spans: Span[] = ["Day", "Week", "Month", "Year", "Custom"];
+type Range = { start: string; end: string };
+const monthEnd = (day: string) => moveDay(monthStart(moveDay(monthStart(day), 32)), -1);
+function rangeOf(span: Span, anchor: string, custom: Range): Range {
+  if (span === "Day") return { start: anchor, end: anchor };
+  if (span === "Week") { const start = weekStart(anchor); return { start, end: moveDay(start, 6) }; }
+  if (span === "Month") return { start: monthStart(anchor), end: monthEnd(anchor) };
+  if (span === "Year") return { start: anchor.slice(0, 4) + "-01-01", end: anchor.slice(0, 4) + "-12-31" };
+  return custom;
+}
+function shiftAnchor(span: Span, anchor: string, step: 1 | -1) {
+  if (span === "Day") return moveDay(anchor, step);
+  if (span === "Week") return moveDay(anchor, 7 * step);
+  if (span === "Month") { const d = dateObj(monthStart(anchor)); d.setUTCMonth(d.getUTCMonth() + step); return d.toISOString().slice(0, 10); }
+  return Number(anchor.slice(0, 4)) + step + "-01-01";
+}
+const daysIn = (range: Range) => daysBetween(range.start, range.end) + 1;
+const eachDay = (range: Range) => Array.from({ length: Math.max(0, daysIn(range)) }, (_, i) => moveDay(range.start, i));
+const eachMonth = (range: Range) => {
+  const out: string[] = [];
+  for (let m = monthStart(range.start); m <= range.end; m = monthStart(moveDay(m, 32))) out.push(m);
+  return out;
+};
+function usePeriod(today: string) {
+  const [span, setSpan] = useState<Span>("Week");
+  const [anchor, setAnchor] = useState(today);
+  const [custom, setCustom] = useState<Range>({ start: moveDay(today, -29), end: today });
+  const range = rangeOf(span, anchor, custom);
+  // Only days up to today count; a week or month in progress stops at today.
+  const through = range.end > today ? today : range.end;
+  const counted: Range = { start: range.start, end: through };
+  const label = span === "Day" ? (anchor === today ? "Today" : displayDay(anchor, { weekday: "short", day: "numeric", month: "short", year: "numeric" }))
+    : span === "Week" ? (range.start === weekStart(today) ? "This week" : shortDay(range.start) + " – " + shortDay(range.end))
+    : span === "Month" ? monthName(range.start)
+    : span === "Year" ? range.start.slice(0, 4)
+    : longDay(range.start) + " – " + longDay(range.end);
+  return { span, setSpan, anchor, setAnchor, custom, setCustom, range, counted, label, today };
+}
+type Period = ReturnType<typeof usePeriod>;
+function PeriodBar({ period }: { period: Period }) {
+  const { span, setSpan, anchor, setAnchor, custom, setCustom, range, label, today } = period;
+  return (
+    <div className="period-bar">
+      <div className="follow-tabs period-switch" role="group" aria-label="Period">
+        {spans.map((s) => (
+          <button key={s} type="button" aria-pressed={span === s} onClick={() => { setSpan(s); setAnchor(today); }}>{s}</button>
+        ))}
+      </div>
+      {span === "Custom" ? (
+        <div className="custom-range">
+          <label>From<input type="date" max={custom.end} value={custom.start}
+            onChange={(e) => e.target.value && e.target.validity.valid && setCustom({ ...custom, start: e.target.value })} /></label>
+          <label>To<input type="date" min={custom.start} max={today} value={custom.end}
+            onChange={(e) => e.target.value && e.target.validity.valid && setCustom({ ...custom, end: e.target.value })} /></label>
+        </div>
+      ) : (
+        <div className="period-nav">
+          <button type="button" className="detail-round" aria-label="Previous" onClick={() => setAnchor(shiftAnchor(span, anchor, -1))}><ChevronLeft size={18} /></button>
+          <b>{label}</b>
+          <button type="button" className="detail-round" aria-label="Next" disabled={range.end >= today} onClick={() => setAnchor(shiftAnchor(span, anchor, 1))}><ChevronRight size={18} /></button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* Reminders: did it, or not. */
 function ReminderDetail({ plan, today, now, history, busy, actions }: {
   plan: Habit; today: string; now: Date; history: Row[]; busy: boolean; actions: DetailActions;
 }) {
-  const [period, setPeriod] = useState<"month" | "year">("month");
+  const period = usePeriod(today);
+  const { span, range, counted } = period;
+  const [allMissed, setAllMissed] = useState(false);
   const todayRows = history.filter((row) => row.day === today && !row.outsideDay);
   const doneToday = todayRows.filter((row) => row.status === "Done").length;
   const next = todayRows.find((row) => row.status === "Pending" && row.next);
   // Past doses count, and today's once answered or overdue.
-  const counted = (row: Row) => !row.outsideDay && (row.day < today || row.status !== "Pending" || isOverdue(row, now));
-  const missedRow = (row: Row) => counted(row) && row.status !== "Done";
+  const isCounted = (row: Row) => !row.outsideDay && (row.day < today || row.status !== "Pending" || isOverdue(row, now));
+  const missedRow = (row: Row) => isCounted(row) && row.status !== "Done";
   const lastMiss = history.find(missedRow);
   const firstDay = history.at(-1)?.day;
-  const week = weekStart(today);
-  const days = Array.from({ length: 7 }, (_, i) => moveDay(week, i));
-  const summary = (rows: Row[]) => {
-    const due = rows.filter(counted), done = due.filter((row) => row.status === "Done");
-    const late = done.filter((row) => row.actualTime && row.time && !row.rolling)
-      .map((row) => minutesOf(row.actualTime!) - minutesOf(row.time)).filter((m) => m > 0);
-    return {
-      due: due.length,
-      done: done.length,
-      percent: due.length ? Math.round((done.length * 100) / due.length) : 0,
-      late: late.length ? Math.round(late.reduce((a, b) => a + b, 0) / late.length) : 0,
-    };
-  };
-  const month = monthStart(today);
-  const monthRows = history.filter((row) => row.day >= month);
-  const yearStart = monthStart(moveDay(month, -334));
-  const yearRows = history.filter((row) => row.day >= yearStart);
-  const stats = summary(period === "month" ? monthRows : yearRows);
-  const months = Array.from({ length: 12 }, (_, i) => {
-    const d = dateObj(month); d.setUTCMonth(d.getUTCMonth() - 11 + i);
-    const start = d.toISOString().slice(0, 10);
-    const end = moveDay(monthStart(moveDay(start, 32)), -1);
-    return { start, ...summary(history.filter((row) => row.day >= start && row.day <= end)) };
-  });
-  const lead = (dateObj(month).getUTCDay() + 6) % 7;
-  const monthDays = Array.from({ length: daysBetween(month, moveDay(monthStart(moveDay(month, 32)), -1)) + 1 }, (_, i) => moveDay(month, i));
-  const missed = monthRows.filter(missedRow);
-  const [allMissed, setAllMissed] = useState(false);
+  const inRange = history.filter((row) => row.day >= counted.start && row.day <= counted.end && !row.outsideDay);
+  const due = inRange.filter(isCounted), done = due.filter((row) => row.status === "Done");
+  const late = done.filter((row) => row.actualTime && row.time && !row.rolling)
+    .map((row) => minutesOf(row.actualTime!) - minutesOf(row.time)).filter((m) => m > 0);
+  const lateAvg = late.length ? Math.round(late.reduce((a, b) => a + b, 0) / late.length) : 0;
+  const missed = inRange.filter(missedRow);
+  const rowsOn = (day: string) => history.filter((row) => row.day === day && !row.outsideDay);
+  const days = eachDay(range);
+  const monthly = daysIn(range) > 62;
+  const lead = span === "Month" ? (dateObj(range.start).getUTCDay() + 6) % 7 : 0;
   return (
     <>
       <div className="detail-hero">
@@ -184,131 +236,133 @@ function ReminderDetail({ plan, today, now, history, busy, actions }: {
           <button type="button" className="today-btn" data-tone="primary" disabled={busy} onClick={() => actions.onMark(next, "Done")}>{next.checkInStyle === "watched-missed" ? checkInLabel(next, "Done") : "Done"}</button>
         </div>
       )}
-      <section className="detail-card">
-        <div className="detail-card-head"><h2>This week</h2><small>{summary(history.filter((row) => row.day >= week)).done} done</small></div>
-        <div className="detail-week">
-          {days.map((day) => {
-            const rows = history.filter((row) => row.day === day && !row.outsideDay);
-            const done = rows.filter((row) => row.status === "Done").length;
-            const miss = rows.some(missedRow);
-            return (
-              <span key={day} data-future={day > today || undefined}>
-                {day === today ? "Today" : weekdayNames[dateObj(day).getUTCDay()]}
-                <b data-miss={miss || undefined}>{rows.length ? day > today ? "–" : done + "/" + rows.length : "–"}</b>
-              </span>
-            );
-          })}
-        </div>
-      </section>
       <h2 className="detail-subhead">Report</h2>
-      <div className="follow-tabs detail-tabs" role="tablist" aria-label="Report period">
-        <button type="button" role="tab" aria-selected={period === "month"} onClick={() => setPeriod("month")}>This month</button>
-        <button type="button" role="tab" aria-selected={period === "year"} onClick={() => setPeriod("year")}>12 months</button>
-      </div>
+      <PeriodBar period={period} />
       <div className="detail-stats">
-        <div><b>{stats.due ? stats.percent + "%" : "–"}</b><small>done</small></div>
-        <div><b>{stats.due - stats.done}</b><small>missed</small></div>
-        <div><b>{stats.late ? stats.late + " min" : "–"}</b><small>late on average</small></div>
-        <span>{stats.done} of {plural(stats.due, "time")} done {period === "month" ? "in " + monthName(today) + " so far" : "in the last 12 months"}.</span>
+        <div><b>{due.length ? Math.round((done.length * 100) / due.length) + "%" : "–"}</b><small>done</small></div>
+        <div><b>{due.length - done.length}</b><small>missed</small></div>
+        <div><b>{lateAvg ? lateAvg + " min" : "–"}</b><small>late on average</small></div>
+        <span>{done.length} of {plural(due.length, "time")} done{range.end > today && range.start <= today ? " so far" : ""}.</span>
       </div>
-      {period === "month" ? (
-        <>
-          <section className="detail-card">
-            <div className="detail-card-head"><h2>{monthName(today)}</h2><small>Each bar is one time in the day</small></div>
-            <div className="detail-month">
-              {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => <small key={i}>{d}</small>)}
-              {Array.from({ length: lead }, (_, i) => <span key={"blank" + i} />)}
-              {monthDays.map((day) => {
-                const rows = history.filter((row) => row.day === day && !row.outsideDay);
-                return (
-                  <span key={day} className="detail-day" data-today={day === today || undefined} aria-label={shortDay(day) + ": " + rows.filter((r) => r.status === "Done").length + " of " + rows.length + " done"}>
-                    <span className="detail-day-bars">
-                      {rows.slice(0, 6).map((row) => <i key={row.slot} data-status={day > today || (!counted(row) && row.status === "Pending") ? "later" : row.status} />)}
-                    </span>
-                    <small>{Number(day.slice(8))}</small>
-                  </span>
-                );
-              })}
+      {span === "Day" ? (
+        <section className="detail-list">
+          {rowsOn(range.start).length ? rowsOn(range.start).map((row) => (
+            <div key={row.slot} className="detail-line">
+              <span>{row.time ? displayTime(row.time) : "Any time"}</span>
+              <small>{row.status === "Done" ? "Done" + (row.actualTime ? " at " + displayTime(row.actualTime) : "") : row.status === "Skipped" ? "Skipped" : isCounted(row) ? "No answer" : "Not yet"}</small>
             </div>
-            <div className="detail-legend"><span><i data-status="Done" />Done</span><span><i data-status="Skipped" />Missed or skipped</span><span><i data-status="later" />Not yet</span></div>
-          </section>
-          {missed.length > 0 && (
-            <section className="detail-list">
-              <h2>Missed this month ({missed.length})</h2>
-              {missed.slice(0, allMissed ? 62 : 5).map((row) => (
-                <div key={row.day + row.slot} className="detail-line">
-                  <span>{shortDay(row.day)}{row.time ? " · " + displayTime(row.time) : ""}</span>
-                  <small>{row.status === "Skipped" ? "Skipped" + (row.note ? ": " + row.note : "") : "No answer"}</small>
-                </div>
-              ))}
-              {missed.length > 5 && (
-                <button type="button" className="today-btn" onClick={() => setAllMissed((value) => !value)}>
-                  {allMissed ? "Show fewer" : "Show all " + missed.length}
-                </button>
-              )}
-            </section>
-          )}
-        </>
+          )) : <p className="follow-empty">Not scheduled on this day.</p>}
+        </section>
+      ) : monthly ? (
+        <section className="detail-card">
+          <div className="detail-card-head"><h2>Done each month</h2><small>Percent of times</small></div>
+          <div className="detail-bars" style={{ gridTemplateColumns: "repeat(" + eachMonth(range).length + ", minmax(0, 1fr))" }}>
+            {eachMonth(range).map((m) => {
+              const rows = history.filter((row) => row.day >= m && row.day <= monthEnd(m) && row.day <= counted.end && isCounted(row));
+              const pct = rows.length ? Math.round((rows.filter((row) => row.status === "Done").length * 100) / rows.length) : 0;
+              return (
+                <span key={m}>
+                  <small>{rows.length ? pct : ""}</small>
+                  <i style={{ height: (rows.length ? Math.max(4, pct) : 0) + "%" }} data-low={rows.length && pct < 90 || undefined} />
+                  <small>{displayDay(m, { month: "narrow" })}</small>
+                </span>
+              );
+            })}
+          </div>
+          <small className="detail-note">Lighter bars are below 90%.</small>
+        </section>
       ) : (
         <section className="detail-card">
-          <div className="detail-card-head"><h2>Done each month</h2><small>{monthName(months[0].start, false)} to {monthName(months[11].start, false)}</small></div>
-          <div className="detail-bars" role="img" aria-label={months.map((m) => monthName(m.start, false) + " " + (m.due ? m.percent + "%" : "none")).join(", ")}>
-            {months.map((m) => (
-              <span key={m.start}>
-                <small>{m.due ? m.percent : ""}</small>
-                <i style={{ height: (m.due ? Math.max(4, m.percent) : 0) + "%" }} data-low={m.due && m.percent < 90 || undefined} />
-                <small>{displayDay(m.start, { month: "narrow" })}</small>
-              </span>
-            ))}
+          <div className="detail-card-head"><h2>{period.label}</h2><small>Each bar is one time in the day</small></div>
+          <div className="detail-month">
+            {span !== "Custom" && ["M", "T", "W", "T", "F", "S", "S"].map((d, i) => <small key={i}>{d}</small>)}
+            {Array.from({ length: lead }, (_, i) => <span key={"blank" + i} />)}
+            {days.map((day) => {
+              const rows = rowsOn(day);
+              return (
+                <span key={day} className="detail-day" data-today={day === today || undefined} aria-label={shortDay(day) + ": " + rows.filter((r) => r.status === "Done").length + " of " + rows.length + " done"}>
+                  <span className="detail-day-bars">
+                    {rows.slice(0, 6).map((row) => <i key={row.slot} data-status={day > today || (!isCounted(row) && row.status === "Pending") ? "later" : row.status} />)}
+                  </span>
+                  <small>{span === "Week" ? weekdayNames[dateObj(day).getUTCDay()].slice(0, 2) + " " + Number(day.slice(8)) : Number(day.slice(8))}</small>
+                </span>
+              );
+            })}
           </div>
-          <small className="detail-note">Percent of times done. Lighter bars are below 90%.</small>
+          <div className="detail-legend"><span><i data-status="Done" />Done</span><span><i data-status="Skipped" />Missed or skipped</span><span><i data-status="later" />Not yet</span></div>
+        </section>
+      )}
+      {span !== "Day" && missed.length > 0 && (
+        <section className="detail-list">
+          <h2>Missed ({missed.length})</h2>
+          {missed.slice(0, allMissed ? 400 : 5).map((row) => (
+            <div key={row.day + row.slot} className="detail-line">
+              <span>{shortDay(row.day)}{row.time ? " · " + displayTime(row.time) : ""}</span>
+              <small>{row.status === "Skipped" ? "Skipped" + (row.note ? ": " + row.note : "") : "No answer"}</small>
+            </div>
+          ))}
+          {missed.length > 5 && (
+            <button type="button" className="today-btn" onClick={() => setAllMissed((value) => !value)}>{allMissed ? "Show fewer" : "Show all " + missed.length}</button>
+          )}
         </section>
       )}
       <div className="today-actions detail-downloads">
         <button type="button" className="today-btn" data-tone="outline" onClick={() => window.print()}><Printer size={16} aria-hidden="true" /> Print or PDF</button>
-        <button type="button" className="today-btn" data-tone="outline" onClick={() => actions.onExport(plan, period === "month" ? monthRows : yearRows)}><Download size={16} aria-hidden="true" /> Excel file</button>
+        <button type="button" className="today-btn" data-tone="outline" onClick={() => actions.onExport(plan, inRange)}><Download size={16} aria-hidden="true" /> Excel file</button>
       </div>
     </>
   );
 }
 const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+const periodDays = (period: "Day" | "Week" | "Month") => (period === "Day" ? 1 : period === "Week" ? 7 : 30);
 
 /* Goals: an amount toward a target. */
 function GoalDetail({ plan, today, history, progress, dayValue, busy, actions }: {
   plan: Habit; today: string; history: Row[]; progress?: GoalProgress; dayValue: (day: string) => number; busy: boolean; actions: DetailActions;
 }) {
   const goal = plan.goal!;
+  const period = usePeriod(today);
+  const { span, range, counted } = period;
   const row = history.find((item) => item.day === today);
   const value = progress?.value ?? 0, left = Math.max(0, goal.target - value);
   const minutes = isMinutes(goal.unit);
   const step = minutes && goal.target >= 15 ? 5 : counterStep(goal.target);
-  const steps = [step, step * 2, step * 3];
-  const week = weekStart(today);
-  const days = Array.from({ length: 7 }, (_, i) => moveDay(week, i));
-  const values = days.map((day) => (day > today ? 0 : dayValue(day)));
-  const top = Math.max(goal.target * 1.3, ...values, 1);
-  const month = monthStart(today);
-  const monthDays = Array.from({ length: daysBetween(month, today) + 1 }, (_, i) => moveDay(month, i));
-  const met = monthDays.filter((day) => dayValue(day) >= goal.target).length;
+  // A weekly or monthly goal shown day by day: the amount a day that keeps it on track.
+  const perDay = goal.target / periodDays(goal.period);
+  const days = eachDay(range);
+  // Count from the day the goal began, not before it existed.
+  const since = history.at(-1)?.day ?? plan.start;
+  const countedDays = eachDay({ start: counted.start > since ? counted.start : since, end: counted.end });
+  const total = countedDays.reduce((sum, day) => sum + dayValue(day), 0);
+  const target = goal.period === span ? goal.target : perDay * Math.max(1, countedDays.length);
+  const monthly = daysIn(range) > 62;
+  const values = monthly
+    ? eachMonth(range).map((m) => eachDay({ start: m, end: monthEnd(m) < counted.end ? monthEnd(m) : counted.end }).reduce((sum, d) => sum + (d >= m ? dayValue(d) : 0), 0))
+    : days.map((day) => (day > today ? 0 : dayValue(day)));
+  const line = monthly ? perDay * 30.4 : perDay;
+  const top = Math.max(line * 1.3, ...values, 1);
   let streak = 0;
-  for (let day = dayValue(today) >= goal.target ? today : moveDay(today, -1); dayValue(day) >= goal.target && streak < 400; day = moveDay(day, -1)) streak++;
+  if (goal.period === "Day")
+    for (let day = dayValue(today) >= goal.target ? today : moveDay(today, -1); dayValue(day) >= goal.target && streak < 400; day = moveDay(day, -1)) streak++;
+  const met = monthly ? 0 : days.filter((d) => d <= today && dayValue(d) >= perDay).length;
   return (
     <>
       <div className="detail-hero">
         <Ring percent={(value * 100) / goal.target} big={format(value)} small={"of " + format(goal.target) + " " + goal.unit} tone="highlight" />
         <div>
           <b>{left ? format(left) + " " + goal.unit + " to go" : "Goal reached"}</b>
+          <small>{goal.period === "Day" ? "Today" : "This " + goal.period.toLowerCase()}{goal.period !== "Day" ? " · about " + format(Math.ceil(perDay)) + " " + goal.unit + " a day" : ""}</small>
           {progress?.steps ? <small>{progress.steps.toLocaleString("en-IN")} steps today</small> : null}
           {progress?.synced && <small>Synced from Health Connect</small>}
-          <small>{streak ? plural(streak, "day") + " in a row" : "Start a streak today"}</small>
+          {goal.period === "Day" && <small>{streak ? plural(streak, "day") + " in a row" : "Start a streak today"}</small>}
         </div>
       </div>
       {row && (
         <section className="detail-section">
-          <h2>Log</h2>
+          <h2>Log today</h2>
           <div className="detail-log-buttons">
             <button type="button" className="today-btn" disabled={busy || !(row.status === "Done" && (row.measurement?.value ?? 0) > 0)} aria-label={"Remove " + step + " " + goal.unit} onClick={() => actions.onAdjust(row, -step)}><Minus size={16} aria-hidden="true" />{step}</button>
-            {steps.map((amount) => (
+            {[step, step * 2, step * 3].map((amount) => (
               <button key={amount} type="button" className="today-btn" data-tone="outline" disabled={busy} aria-label={"Add " + amount + " " + goal.unit} onClick={() => actions.onAdjust(row, amount)}>
                 <Plus size={16} aria-hidden="true" />{amount}
               </button>
@@ -317,26 +371,37 @@ function GoalDetail({ plan, today, history, progress, dayValue, busy, actions }:
           <small className="detail-note">In {goal.unit}.{progress?.synced ? " Walks from Health Connect are added for you." : ""}</small>
         </section>
       )}
-      <section className="detail-card">
-        <div className="detail-card-head"><h2>This week</h2><small>{values.filter((v, i) => days[i] <= today && v >= goal.target).length} of {days.filter((d) => d <= today).length} days met</small></div>
-        <div className="detail-chart" role="img" aria-label={days.map((d, i) => weekdayNames[dateObj(d).getUTCDay()] + " " + format(values[i])).join(", ")}>
-          {goal.period === "Day" && <span className="detail-target" style={{ bottom: (goal.target / top) * 100 + "%" }} />}
-          {days.map((day, i) => (
-            <i key={day} style={{ height: (values[i] / top) * 100 + "%" }} data-met={values[i] >= goal.target || undefined} data-today={day === today || undefined} />
-          ))}
-        </div>
-        <div className="detail-week detail-week-labels">
-          {days.map((day, i) => (
-            <span key={day}>{day === today ? "Today" : weekdayNames[dateObj(day).getUTCDay()]}<b>{day > today ? "–" : format(values[i])}</b></span>
-          ))}
-        </div>
-        {goal.period === "Day" && <small className="detail-note">Red line: your {format(goal.target)} {goal.unit} goal. Dark bars: goal met.</small>}
-      </section>
+      <h2 className="detail-subhead">Progress</h2>
+      <PeriodBar period={period} />
       <div className="detail-stats detail-stats-light">
-        <div><b>{met}</b><small>days met in {monthName(today, false)}</small></div>
-        <div><b>{format(monthDays.reduce((total, day) => total + dayValue(day), 0))}</b><small>{goal.unit} this month</small></div>
-        <div><b>{streak}</b><small>day streak</small></div>
+        <div><b>{format(total)}</b><small>{goal.unit}{range.end > today && range.start <= today ? " so far" : ""}</small></div>
+        <div><b>{format(Math.round(target))}</b><small>target for this {span === "Custom" ? "range" : span.toLowerCase()}</small></div>
+        <div><b>{countedDays.length ? format(Math.round((total / countedDays.length) * 10) / 10) : "–"}</b><small>a day on average</small></div>
+        <span>{total >= target && target > 0 ? "Target reached." : format(Math.max(0, Math.round(target - total))) + " " + goal.unit + " short of the target."}</span>
       </div>
+      {span !== "Day" && (
+        <section className="detail-card">
+          <div className="detail-card-head"><h2>{monthly ? "Each month" : "Each day"}</h2>{!monthly && <small>{met} of {days.filter((d) => d <= today).length} days on track</small>}</div>
+          <div className="detail-chart" style={{ gridTemplateColumns: "repeat(" + values.length + ", minmax(0, 1fr))", gap: values.length > 14 ? 3 : 8 }}
+            role="img" aria-label={(monthly ? eachMonth(range) : days).map((d, i) => shortDay(d) + " " + format(values[i])).join(", ")}>
+            <span className="detail-target" style={{ bottom: (line / top) * 100 + "%" }} />
+            {values.map((v, i) => (
+              <i key={i} style={{ height: (v / top) * 100 + "%" }} data-met={v >= line || undefined} data-today={!monthly && days[i] === today || undefined} />
+            ))}
+          </div>
+          {values.length <= 14 && (
+            <div className="detail-week detail-week-labels" style={{ gridTemplateColumns: "repeat(" + values.length + ", minmax(0, 1fr))" }}>
+              {(monthly ? eachMonth(range) : days).map((d, i) => (
+                <span key={d}>{monthly ? displayDay(d, { month: "short" }) : d === today ? "Today" : weekdayNames[dateObj(d).getUTCDay()]}<b>{!monthly && d > today ? "–" : format(values[i])}</b></span>
+              ))}
+            </div>
+          )}
+          <small className="detail-note">
+            Dashed line: {format(Math.round(line * 10) / 10)} {goal.unit} a {monthly ? "month" : "day"}
+            {goal.period !== "Day" ? ", to reach " + format(goal.target) + " a " + goal.period.toLowerCase() : ""}. Dark bars are on track.
+          </small>
+        </section>
+      )}
     </>
   );
 }
@@ -347,25 +412,32 @@ function LearningDetail({ plan, today, history, dayValue, busy, startLog, action
 }) {
   const row = history.find((item) => item.day === today);
   const [logging, setLogging] = useState(Boolean(startLog && row));
-  const learnTarget = plan.goal && isMinutes(plan.goal.unit) ? plan.goal.target : 0;
+  const period = usePeriod(today);
+  const { span, range, counted } = period;
+  const learnTarget = plan.goal && isMinutes(plan.goal.unit) ? plan.goal.target / periodDays(plan.goal.period) : 0;
   const practiseTarget = plan.practise ?? 0;
   const learnt = (day: string) => dayValue(day);
   const practised = (day: string) => history.find((item) => item.day === day)?.practised ?? 0;
   const nextStep = history.find((item) => item.status === "Done" && item.nextStep)?.nextStep;
-  const week = weekStart(today);
-  const days = Array.from({ length: 7 }, (_, i) => moveDay(week, i));
-  const log = useMemo(() => history.filter((item) => item.status === "Done").flatMap((item) => {
+  const days = eachDay(range);
+  const countedDays = eachDay(counted);
+  const monthly = daysIn(range) > 62;
+  const learnTotal = countedDays.reduce((sum, d) => sum + learnt(d), 0);
+  const practiseTotal = countedDays.reduce((sum, d) => sum + practised(d), 0);
+  const log = useMemo(() => history.filter((item) => item.status === "Done" && item.day >= counted.start && item.day <= counted.end).flatMap((item) => {
     const sessions = item.sessions?.length
       ? [...item.sessions].reverse().map((session) => ({ day: item.day, ...session }))
       : [{ day: item.day, kind: "learn" as const, minutes: item.measurement?.value ?? 0, note: item.note, at: item.actualTime }];
     return sessions.filter((session) => session.note || session.minutes);
-  }).slice(0, 30), [history]);
+  }), [history, counted.start, counted.end]);
   const bar = (name: string, value: number, target: number) => (
     <div className="detail-part">
-      <div><b>{name}</b><span>{format(value)}{target ? " of " + target : ""} min</span></div>
+      <div><b>{name}</b><span>{format(value)}{target ? " of " + format(Math.round(target)) : ""} min</span></div>
       {target > 0 && <div className="today-bar"><i style={{ width: Math.min(100, (value * 100) / target) + "%" }} /></div>}
     </div>
   );
+  const state = (value: number, target: number, day: string) =>
+    day > today ? "later" : value >= Math.max(1, target) ? "met" : value > 0 ? "part" : "none";
   return (
     <>
       <div className="detail-hero detail-hero-stack">
@@ -375,22 +447,41 @@ function LearningDetail({ plan, today, history, dayValue, busy, startLog, action
         {nextStep && <div className="detail-next"><small>Next step, from your last session</small><b>{nextStep}</b></div>}
         {row && <button type="button" className="today-btn detail-cta" disabled={busy} onClick={() => setLogging(true)}>Log a session</button>}
       </div>
-      <section className="detail-card">
-        <div className="detail-card-head"><h2>This week</h2><small>Learn {days.filter((d) => d <= today && learnt(d) >= Math.max(1, learnTarget)).length} of {days.filter((d) => d <= today).length}{practiseTarget ? " · Practise " + days.filter((d) => d <= today && practised(d) >= practiseTarget).length : ""}</small></div>
-        <div className="detail-grid">
-          <span />{days.map((d) => <small key={d}>{weekdayNames[dateObj(d).getUTCDay()].slice(0, 1)}</small>)}
-          <b>Learn</b>{days.map((d) => <i key={d} data-state={d > today ? "later" : learnt(d) >= Math.max(1, learnTarget) ? "met" : learnt(d) > 0 ? "part" : "none"} />)}
-          {practiseTarget > 0 && <><b>Practise</b>{days.map((d) => <i key={d} data-state={d > today ? "later" : practised(d) >= practiseTarget ? "met" : practised(d) > 0 ? "part" : "none"} />)}</>}
-        </div>
-      </section>
+      <h2 className="detail-subhead">Progress</h2>
+      <PeriodBar period={period} />
+      <div className="detail-stats detail-stats-light">
+        <div><b>{format(learnTotal)}</b><small>min learning</small></div>
+        <div><b>{format(practiseTotal)}</b><small>min practice</small></div>
+        <div><b>{log.length}</b><small>{log.length === 1 ? "session" : "sessions"}</small></div>
+      </div>
+      {span !== "Day" && !monthly && (
+        <section className="detail-card">
+          <div className="detail-card-head"><h2>Each day</h2><small>Learn {days.filter((d) => d <= today && learnt(d) >= Math.max(1, learnTarget)).length} of {days.filter((d) => d <= today).length}{practiseTarget ? " · Practise " + days.filter((d) => d <= today && practised(d) >= practiseTarget).length : ""}</small></div>
+          <div className="detail-grid" style={{ gridTemplateColumns: "70px repeat(" + days.length + ", minmax(0, 1fr))", gap: days.length > 14 ? 2 : 6 }}>
+            <span />{days.map((d) => <small key={d}>{days.length <= 7 ? weekdayNames[dateObj(d).getUTCDay()].slice(0, 1) : Number(d.slice(8)) % 5 === 1 ? Number(d.slice(8)) : ""}</small>)}
+            <b>Learn</b>{days.map((d) => <i key={d} data-state={state(learnt(d), learnTarget, d)} />)}
+            {practiseTarget > 0 && <><b>Practise</b>{days.map((d) => <i key={d} data-state={state(practised(d), practiseTarget, d)} />)}</>}
+          </div>
+        </section>
+      )}
+      {monthly && (
+        <section className="detail-card">
+          <div className="detail-card-head"><h2>Each month</h2><small>Minutes learning and practising</small></div>
+          {eachMonth(range).map((m) => {
+            const md = eachDay({ start: m, end: monthEnd(m) < counted.end ? monthEnd(m) : counted.end });
+            const l = md.reduce((s, d) => s + learnt(d), 0), p = md.reduce((s, d) => s + practised(d), 0);
+            return <div key={m} className="detail-line"><span>{displayDay(m, { month: "long", year: "numeric" })}</span><small>Learn {format(l)} · Practise {format(p)} min</small></div>;
+          })}
+        </section>
+      )}
       <section className="detail-list">
         <h2>Learning log</h2>
-        {log.length ? log.map((entry, i) => (
+        {log.length ? log.slice(0, 60).map((entry, i) => (
           <div key={entry.day + i} className="detail-entry">
             <div><small>{entry.day === today ? "Today" : shortDay(entry.day)}{entry.at ? ", " + displayTime(entry.at) : ""}{entry.minutes ? " · " + entry.minutes + " min" : ""}</small><b data-kind={entry.kind}>{entry.kind === "practise" ? "Practise" : "Learn"}</b></div>
             {entry.note && <p>{entry.note}</p>}
           </div>
-        )) : <p className="follow-empty">Log a session to start your learning log.</p>}
+        )) : <p className="follow-empty">No sessions in this period.</p>}
       </section>
       {logging && row && (
         <SessionForm plan={plan} busy={busy} onClose={() => setLogging(false)}

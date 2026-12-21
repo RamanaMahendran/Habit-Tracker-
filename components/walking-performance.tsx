@@ -108,17 +108,19 @@ export function useWalkingReport(android: AndroidBridge | undefined, start: stri
 
 export function WalkingPerformance({
   start,
+  end,
   period,
   completedDays,
   data: { android, report, busy, error, read },
 }: {
   start: string;
+  end: string;
   period: ProgressPeriod;
   completedDays?: ReadonlySet<string>;
   data: ReturnType<typeof useWalkingReport>;
 }) {
   const daily = period === "Day";
-  const monthly = hasMonthlyTrend(period);
+  const monthly = hasMonthlyTrend(period, { start, end });
   const days = useMemo(
     () => (report?.days ?? []).filter((day) =>
       report?.includesDuration || !completedDays || completedDays.has(day.date)),
@@ -214,5 +216,5 @@ export function WalkingPerformance({
 
 export function DailyWalkingPerformance({ android, date }: { android?: AndroidBridge; date: string }) {
   const data = useWalkingReport(android, date, date);
-  return <WalkingPerformance start={date} period="Day" data={data} />;
+  return <WalkingPerformance start={date} end={date} period="Day" data={data} />;
 }
