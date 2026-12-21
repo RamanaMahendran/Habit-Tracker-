@@ -106,6 +106,11 @@ type CalendarMode = "Day" | "Week" | "Month" | "Agenda";
 const calendarModes: CalendarMode[] = ["Day", "Week", "Month", "Agenda"];
 type PlannerView = "Calendar" | "Board" | "Timeline" | "Scheduled" | "All habits" | "Tasks" | "Inbox" | "Journal";
 type InstallPromptEvent = Event & { prompt: () => Promise<unknown> };
+// When a reminder alerts: 10 minutes early, and at its time.
+function alertMoments(row: Row) {
+  const early = advanceReminderAt(row);
+  return early === undefined ? [] : [early, reminderAt(row)];
+}
 export default function App() {
   useAudioUnlock();
   const android = useAndroidBridge();
@@ -226,11 +231,6 @@ export default function App() {
       })()
     : undefined;
   const sounded = useRef(new Set<string>());
-  // When a reminder alerts: 10 minutes early, and at its time.
-  const alertMoments = (row: Row) => {
-    const early = advanceReminderAt(row);
-    return early === undefined ? [] : [early, reminderAt(row)];
-  };
   const notified = useRef(new Set<string>());
   const [dismissed, setDismissed] = useState<string[]>([]);
   const dueKey = (row: Row) => [row.id, row.day, row.slot, row.time].join("|");
