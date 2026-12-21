@@ -1002,3 +1002,13 @@ body::after { background: var(--page); }
 .period-nav .detail-round:disabled { opacity: .35; }
 .detail .custom-range input { min-height: 44px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--grove-surface); font-family: inherit; font-size: 14px; color: var(--ink); }
 .detail-stats-light > span { color: var(--muted); }
+.detail-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
+.detail-facts > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 14px; background: var(--grove-tint); }
+.detail-facts small { font-size: 12px; color: var(--muted); }
+.detail-facts b { font-size: 17px; }
+.detail-walk { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 16px; background: var(--grove-surface); border: 1px solid var(--line); }
+.detail-walk > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.detail-walk b { font-size: 14px; }
+.detail-walk span { font-size: 15px; font-weight: 700; color: var(--muted); }
+.detail-walk span[data-met] { color: var(--grove-accent); }
+.detail-walk small { font-size: 12px; color: var(--muted); }
