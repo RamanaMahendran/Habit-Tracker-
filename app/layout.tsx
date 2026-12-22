@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "./grove-refresh.css";
-import "./grove-sidebar.css";
+import "./grove-nav.css";
 export const viewport: Viewport = {
   viewportFit: "cover",
   interactiveWidget: "resizes-content",
