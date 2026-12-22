@@ -58,7 +58,6 @@ import {
   SESSION_LIMIT,
   FOLLOW_UP_LOG_LIMIT,
 } from "@/lib/habits";
-import { KnowledgeBook } from "@/components/knowledge-book";
 import { comparisonRanges, periodBounds, type ProgressPeriod } from "@/lib/progress-period";
 import {
   productivityAreas,
@@ -1240,7 +1239,6 @@ export default function App() {
             onAdd={() => newDraft({ repeat: "Once", start: moveDay(today, 3), time: "" })}
           />
         )}
-        {!detail && tab === "Knowledge Book" && <KnowledgeBook habits={journal.current} />}
         {!detail && tab === "Goal Map" && (
           <GoalMap goals={goalMap} counts={goalCounts} plans={journal.current} today={today} busy={busy}
             onSave={(change, planId) => save([goalMapChange(change, planId)])}

@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
 import {
-  BookOpen,
   CalendarDays,
   ChartNoAxesColumnIncreasing,
   Columns3,
@@ -42,7 +41,7 @@ export type TopBarProps = {
 };
 
 // The bar along the top of every page. On a phone it holds what the bottom bar
-// doesn't: Analytics, Journal, Updates, Guide and the theme. Wider screens have
+// doesn't: Analytics, Journal, Updates and the theme. Wider screens have
 // no bottom bar, so the main sections and Add sit here too.
 export function TopBar(props: TopBarProps) {
   const { tab } = props;
@@ -125,10 +124,6 @@ export function TopBar(props: TopBarProps) {
         <button type="button" className="gs-top-item" aria-label={props.updateAvailable ? "Updates, new version available" : "Updates"} onClick={props.onUpdates}>
           <span className="gs-top-icon"><RefreshCw size={19} aria-hidden="true" />{props.updateAvailable && <i data-tone="new" />}</span>
           Updates
-        </button>
-        <button type="button" className="gs-top-item" {...page("Knowledge Book")}>
-          <BookOpen size={19} aria-hidden="true" />
-          Guide
         </button>
         <button type="button" className="gs-top-item" aria-label={theme === "midnight" ? "Switch to the Oat theme" : "Switch to the Midnight theme"} onClick={switchTheme}>
           {theme === "midnight" ? <Sun size={19} aria-hidden="true" /> : <Moon size={19} aria-hidden="true" />}
