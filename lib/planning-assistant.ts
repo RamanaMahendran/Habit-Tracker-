@@ -269,8 +269,8 @@ export function answerPlan(
     return {
       text:
         match.category === "Personal" && match.subcategory === "General"
-          ? "I couldn’t identify a specific topic. Open Knowledge Book to browse examples, or include the task name and reminder time."
-          : `Suggested category: ${match.category} → ${match.subcategory}. Open Knowledge Book for examples.`,
+          ? "I couldn’t identify a specific topic. Include the task name and reminder time, or choose a category yourself."
+          : `Suggested category: ${match.category} → ${match.subcategory}. You can change it when you save.`,
     };
   }
   if (/^(cancel|never mind|nevermind)$/.test(q))
