@@ -93,6 +93,7 @@ import { useAndroidBridge, useAndroidReminderSync } from "@/lib/android-bridge";
 import { isMinuteUnit, isWalkingHabit, walkingGoalProgress } from "@/components/walking-performance";
 import { DAILY_STEP_TARGET, isStepUnit } from "@/lib/steps";
 import { savedHealth, savedReport } from "@/lib/health-log";
+import { useHealthSync } from "@/lib/use-health-sync";
 import { DayList } from "@/components/day-list";
 import { BottomBar, GroveSidebar } from "@/components/grove-sidebar";
 import { TodayView, type FollowUpSummary, type GoalProgress } from "@/components/today-view";
@@ -187,6 +188,15 @@ export default function App() {
   } | null>(null);
   const [recordError, setRecordError] = useState("");
   const today = indiaDay(now);
+  const tracksWalking = journal.current.some((item) => !item.archived &&
+    (isWalkingHabit(item.title) || (item.goal && isStepUnit(item.goal.unit))));
+  const saveHealthReport = useHealthSync({
+    android: tracksWalking ? android : undefined,
+    saved: healthSaved,
+    ready: state === "Cloud synced" && !busy,
+    today,
+    save,
+  });
   const todayProgress = useMemo(() => {
     const list = journal.checkIns(today).filter((r) => !r.outsideDay && isTracked(r));
     return { done: list.filter((r) => r.status === "Done").length, total: list.length };
@@ -1452,7 +1462,7 @@ export default function App() {
                 : area === "All" || area === "Wellbeing")}
               stepHabit={stepHabit}
               healthSaved={healthSaved}
-              onHealthRead={(changes) => save(changes)}
+              onHealthReport={saveHealthReport}
               onSetStepGoal={stepHabit && (() =>
                 edit({ ...stepHabit, goal: { target: DAILY_STEP_TARGET, unit: "steps", period: "Day" } }))}
             />

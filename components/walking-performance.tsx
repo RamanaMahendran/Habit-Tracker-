@@ -98,11 +98,12 @@ export function useWalkingReport(android: AndroidBridge | undefined, start: stri
     return () => { sequence.current++; };
   }, [read]);
   useEffect(() => {
-    if (report?.access !== "connected" || busy) return;
+    // Also after a failed read, so one error does not stop later ones.
+    if (!android || busy) return;
     const refresh = () => { void read(false); };
     window.addEventListener("habit-grove-android-resumed", refresh);
     return () => window.removeEventListener("habit-grove-android-resumed", refresh);
-  }, [report?.access, busy, read]);
+  }, [android, busy, read]);
   return { android, report, busy, error, read };
 }
 
@@ -208,7 +209,7 @@ export function WalkingPerformance({
           )}
         </>
       ) : (
-        <small>Allow read access to walking workouts, distance and active calories. The measurements stay on this device.</small>
+        <small>Allow read access to walking workouts, distance and active calories. Daily totals are saved to your private journal.</small>
       )}
     </section>
   );

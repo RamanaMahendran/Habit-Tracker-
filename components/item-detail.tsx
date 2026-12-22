@@ -473,6 +473,7 @@ function GoalDetails({ plan, today, history, days, perDay, dayValue, health, mon
               <small>
                 {[
                   d.source,
+                  d.hc && d.hc.minutes === undefined && !d.value ? "No walking workout recorded" : "",
                   d.hc?.steps !== undefined ? d.hc.steps.toLocaleString("en-IN") + " steps" : "",
                   d.hc?.meters ? km(d.hc.meters) + " km" : "",
                   d.hc?.kcal ? Math.round(d.hc.kcal) + " kcal" : "",
