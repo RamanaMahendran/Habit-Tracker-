@@ -28,6 +28,7 @@ import {
   isMinuteUnit,
   useWalkingReport,
   walkingGoalProgress,
+  type WalkingReport,
   WalkingPerformance,
 } from "@/components/walking-performance";
 import { PeriodComparison } from "@/components/progress-comparison";
@@ -35,8 +36,7 @@ import type { PeriodComparisonData } from "@/lib/progress-comparison";
 import { Ring } from "@/components/ring";
 import { StepTarget } from "@/components/step-target";
 import { isStepUnit } from "@/lib/steps";
-import { healthChanges, savedReport, type HealthDay } from "@/lib/health-log";
-import type { Change } from "@/lib/journal-storage";
+import { savedReport, type HealthDay } from "@/lib/health-log";
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -290,7 +290,7 @@ export function ProgressDashboard({
   stepHabit,
   onSetStepGoal,
   healthSaved,
-  onHealthRead,
+  onHealthReport,
   onCustom,
 }: {
   period: ProgressPeriod;
@@ -313,7 +313,7 @@ export function ProgressDashboard({
   stepHabit?: Habit;
   onSetStepGoal?: () => void;
   healthSaved?: ReadonlyMap<string, HealthDay>;
-  onHealthRead?: (changes: Change[]) => Promise<boolean> | void;
+  onHealthReport?: (report: WalkingReport | undefined) => void;
 }) {
   const scheduled = useMemo(() => rows.filter((r) => !r.outsideDay), [rows]);
   const trend = useMemo(
@@ -362,25 +362,11 @@ export function ProgressDashboard({
   const monthPicker = period === "1 month" || period === "12 months";
   const showCalendar = period === "1 week" || period === "1 month";
   const today = indiaDay(now);
-  // Save what the phone just read, so the website and backups match it.
-  // Each day's totals are sent once per visit, so a change the server
-  // refuses is not queued again on every render.
-  const sentHealth = useRef(new Set<string>());
+  // Save what the phone just read here too: this can cover older dates than the
+  // last 30 days that are saved whenever the app opens.
   useEffect(() => {
-    if (!liveWalking.android || !healthSaved || !onHealthRead) return;
-    const keyOf = (change: Change) => change.day + JSON.stringify(change.payload);
-    const changes = healthChanges(liveWalking.report, healthSaved, today).filter((change) => {
-      const key = keyOf(change);
-      if (sentHealth.current.has(key)) return false;
-      sentHealth.current.add(key);
-      return true;
-    });
-    // If the journal was busy and did not take them, they are offered again next time.
-    if (changes.length)
-      void Promise.resolve(onHealthRead(changes)).then((saved) => {
-        if (saved === false) for (const change of changes) sentHealth.current.delete(keyOf(change));
-      });
-  }, [liveWalking.android, liveWalking.report, healthSaved, onHealthRead, today]);
+    if (liveWalking.android) onHealthReport?.(liveWalking.report);
+  }, [liveWalking.android, liveWalking.report, onHealthReport]);
   const thisYear = Number(today.slice(0, 4));
   const selectedYear = Math.min(Number(day.slice(0, 4)), thisYear);
   const firstYear = Math.min(Number(firstDay.slice(0, 4)), selectedYear);
