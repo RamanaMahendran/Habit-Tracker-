@@ -95,7 +95,7 @@ import { DAILY_STEP_TARGET, isStepUnit } from "@/lib/steps";
 import { savedHealth, savedReport } from "@/lib/health-log";
 import { useHealthSync } from "@/lib/use-health-sync";
 import { DayList } from "@/components/day-list";
-import { BottomBar, GroveSidebar } from "@/components/grove-sidebar";
+import { BottomBar, TopBar } from "@/components/grove-nav";
 import { TodayView, type FollowUpSummary, type GoalProgress } from "@/components/today-view";
 import { FollowUps, type FollowUpItem } from "@/components/follow-ups";
 import { ItemDetail, kindOf } from "@/components/item-detail";
@@ -197,10 +197,6 @@ export default function App() {
     today,
     save,
   });
-  const todayProgress = useMemo(() => {
-    const list = journal.checkIns(today).filter((r) => !r.outsideDay && isTracked(r));
-    return { done: list.filter((r) => r.status === "Done").length, total: list.length };
-  }, [journal, today]);
   const laterTask = taskActions && !closedTasks.some((row) => row.id === taskActions.id)
     ? openTasks.find((row) => row.id === taskActions.id && row.day === taskActions.day)
     : undefined;
@@ -1067,10 +1063,9 @@ export default function App() {
   return (
     <>
       <div className="grove-shell">
-      <GroveSidebar
+      <TopBar
         tab={tab}
         followUps={followUpSummary.due}
-        today={todayProgress}
         sync={{
           state,
           waiting: snapshot.pending.filter((item) => !item.error).length,
@@ -1079,7 +1074,6 @@ export default function App() {
         updateAvailable={Boolean(available)}
         onTab={nav}
         onAdd={() => setChooser(true)}
-        onSound={() => setSoundOpen(true)}
         onJournal={() => setAccess(true)}
         onUpdates={() => {
           setUpdates(true);
