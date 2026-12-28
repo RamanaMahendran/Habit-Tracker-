@@ -255,36 +255,6 @@ export function Fields({
           />
         </label>
       </div>
-      {!!h.time && !h.inDay && !h.reviewPreviousDay && (
-        <label>
-          Length on the calendar
-          <select
-            value={h.duration ?? ""}
-            onChange={(e) => change({ ...h, duration: e.target.value ? Number(e.target.value) : undefined })}
-          >
-            <option value="">Default ({durationLabel(DEFAULT_DURATION)})</option>
-            {durationChoices.map((choice) => (
-              <option key={choice} value={choice}>{durationLabel(choice)}</option>
-            ))}
-          </select>
-        </label>
-      )}
-      <label className="confirmkey">
-        <input
-          type="checkbox"
-          checked={wantsLog(h)}
-          onChange={(e) => change({ ...h, journal: e.target.checked })}
-        />{" "}
-        Ask what I learned and my next step when I mark it done
-      </label>
-      <label className="confirmkey">
-        <input
-          type="checkbox"
-          checked={isTracked(h)}
-          onChange={(e) => change({ ...h, track: e.target.checked ? undefined : false })}
-        />{" "}
-        Track progress (counts in Analytics, streaks and goals). Untick for a reminder only.
-      </label>
       {task && (
         <label>
           Steps, one per line (up to {STEP_LIMIT})
@@ -356,7 +326,7 @@ export function Fields({
         </label>
       )}
       <details className="plan-options">
-        <summary>{task ? "Category and options" : "Category and check-in options"}</summary>
+        <summary>More options</summary>
         <div className="plan-option-fields">
           <label>
             Category
@@ -639,6 +609,36 @@ export function Fields({
               )}
             </>
           )}
+          {!!h.time && !h.inDay && !h.reviewPreviousDay && (
+            <label>
+              Length on the calendar
+              <select
+                value={h.duration ?? ""}
+                onChange={(e) => change({ ...h, duration: e.target.value ? Number(e.target.value) : undefined })}
+              >
+                <option value="">Default ({durationLabel(DEFAULT_DURATION)})</option>
+                {durationChoices.map((choice) => (
+                  <option key={choice} value={choice}>{durationLabel(choice)}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label className="interval-switch">
+            <input
+              type="checkbox"
+              checked={wantsLog(h)}
+              onChange={(e) => change({ ...h, journal: e.target.checked })}
+            />
+            Ask what I learned and my next step when I mark it done
+          </label>
+          <label className="interval-switch">
+            <input
+              type="checkbox"
+              checked={isTracked(h)}
+              onChange={(e) => change({ ...h, track: e.target.checked ? undefined : false })}
+            />
+            Count this in Analytics and streaks
+          </label>
         </div>
       </details>
       <details className="plan-note-section" open={showNote}>

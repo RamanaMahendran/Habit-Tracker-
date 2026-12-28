@@ -17,6 +17,7 @@ import {
   isOverdue,
   isTask,
   moveDay,
+  reminderDay,
   nextFollowUp,
   wantsLog,
   weekdayNames,
@@ -205,11 +206,12 @@ function ReminderDetail({ plan, today, now, history, busy, actions }: {
   const period = usePeriod(today);
   const { span, range, counted } = period;
   const [allMissed, setAllMissed] = useState(false);
-  const todayRows = history.filter((row) => row.day === today && !row.outsideDay);
+  const todayRows = history.filter((row) => reminderDay(row) === today && !row.outsideDay);
   const doneToday = todayRows.filter((row) => row.status === "Done").length;
   const next = todayRows.find((row) => row.status === "Pending" && row.next);
-  // Past doses count, and today's once answered or overdue.
-  const isCounted = (row: Row) => !row.outsideDay && (row.day < today || row.status !== "Pending" || isOverdue(row, now));
+  // Earlier days count, and today's doses once answered. An unanswered dose today is
+  // still due, not missed, until the day is over.
+  const isCounted = (row: Row) => !row.outsideDay && (reminderDay(row) < today || row.status !== "Pending");
   const missedRow = (row: Row) => isCounted(row) && row.status !== "Done";
   const lastMiss = history.find(missedRow);
   const firstDay = history.at(-1)?.day;
@@ -228,11 +230,11 @@ function ReminderDetail({ plan, today, now, history, busy, actions }: {
       <div className="detail-hero">
         <Ring percent={todayRows.length ? (doneToday * 100) / todayRows.length : 0} big={doneToday + " of " + todayRows.length} small="today" />
         <div>
-          <b>{next ? "Next at " + (next.time ? displayTime(next.time) : "any time") : todayRows.length ? "All done today" : "Not today"}</b>
+          <b>{next ? (!next.time ? "Any time today" : (isOverdue(next, now) ? "Due since " : "Next at ") + displayTime(next.time)) : !todayRows.length ? "Not today" : doneToday === todayRows.length ? "All done today" : "Nothing left today"}</b>
           {todayRows.filter((row) => row.status === "Done" && row.actualTime).map((row) => (
             <small key={row.slot}>Done at {displayTime(row.actualTime!)}</small>
           ))}
-          <small>{lastMiss ? "None missed since " + shortDay(moveDay(lastMiss.day, 1)) : firstDay ? "None missed since " + shortDay(firstDay) : ""}</small>
+          <small>{lastMiss ? (reminderDay(lastMiss) === today ? "Skipped today" : "Last missed " + (lastMiss.day === moveDay(today, -1) ? "yesterday" : shortDay(lastMiss.day))) : firstDay ? "None missed since " + shortDay(firstDay) : ""}</small>
         </div>
       </div>
       {next && (
@@ -254,7 +256,7 @@ function ReminderDetail({ plan, today, now, history, busy, actions }: {
           {rowsOn(range.start).length ? rowsOn(range.start).map((row) => (
             <div key={row.slot} className="detail-line">
               <span>{row.time ? displayTime(row.time) : "Any time"}</span>
-              <small>{row.status === "Done" ? "Done" + (row.actualTime ? " at " + displayTime(row.actualTime) : "") : row.status === "Skipped" ? "Skipped" : isCounted(row) ? "No answer" : "Not yet"}</small>
+              <small>{row.status === "Done" ? "Done" + (row.actualTime ? " at " + displayTime(row.actualTime) : "") : row.status === "Skipped" ? "Skipped" : isCounted(row) ? "No answer" : isOverdue(row, now) ? "Due, not answered" : "Not yet"}</small>
             </div>
           )) : <p className="follow-empty">Not scheduled on this day.</p>}
         </section>
@@ -363,14 +365,14 @@ function GoalDetail({ plan, today, history, progress, dayValue, health, busy, ac
           {goal.period === "Day" && <small>{streak ? plural(streak, "day") + " in a row" : "Start a streak today"}</small>}
         </div>
       </div>
-      {row && (
+      {row && !progress?.phoneCounts && (
         <section className="detail-section">
           <h2>Log today</h2>
           <div className="detail-log-buttons">
-            <button type="button" className="today-btn" disabled={busy || !(row.status === "Done" && (row.measurement?.value ?? 0) > 0)} aria-label={"Remove " + step + " " + goal.unit} onClick={() => actions.onAdjust(row, -step)}><Minus size={16} aria-hidden="true" />{step}</button>
+            <button type="button" className="today-btn" disabled={busy || !(row.status === "Done" && (row.measurement?.value ?? 0) > 0)} aria-label={"Remove " + step + " " + goal.unit} onClick={() => actions.onAdjust(row, -step)}><Minus size={16} aria-hidden="true" />{format(step)}</button>
             {[step, step * 2, step * 3].map((amount) => (
               <button key={amount} type="button" className="today-btn" data-tone="outline" disabled={busy} aria-label={"Add " + amount + " " + goal.unit} onClick={() => actions.onAdjust(row, amount)}>
-                <Plus size={16} aria-hidden="true" />{amount}
+                <Plus size={16} aria-hidden="true" />{format(amount)}
               </button>
             ))}
           </div>

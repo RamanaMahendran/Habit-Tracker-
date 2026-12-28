@@ -1,7 +1,9 @@
 import { Minus, Plus } from "lucide-react";
 import type { Row } from "@/lib/habits";
 
-export const counterStep = (target: number) => (target >= 200 ? 10 : target >= 50 ? 5 : 1);
+// How much one tap adds: about a tenth of a big target, so 10,000 steps goes up by 1,000.
+export const counterStep = (target: number) =>
+  target >= 10_000 ? 1_000 : target >= 5_000 ? 500 : target >= 1_000 ? 100 : target >= 200 ? 10 : target >= 50 ? 5 : 1;
 
 // Today's habits with an amount to reach, such as pages read or glasses of water.
 export function GoalCounters({
