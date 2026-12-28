@@ -93,6 +93,7 @@ import { isMinuteUnit, isWalkingHabit, walkingGoalProgress } from "@/components/
 import { DAILY_STEP_TARGET, isStepUnit } from "@/lib/steps";
 import { savedHealth, savedReport } from "@/lib/health-log";
 import { useHealthSync } from "@/lib/use-health-sync";
+import { useBackLayers } from "@/lib/use-back-layers";
 import { DayList } from "@/components/day-list";
 import { BottomBar, TopBar } from "@/components/grove-nav";
 import { TodayView, type FollowUpSummary, type GoalProgress } from "@/components/today-view";
@@ -341,7 +342,7 @@ export default function App() {
         if (counted !== undefined) { steps += counted; synced = true; }
         else steps += rows.find((item) => item.day === date)?.measurement?.value ?? 0;
       }
-      return { value: steps, synced };
+      return { value: steps, synced, phoneCounts: todaySteps !== undefined };
     }
     const value = rows.reduce((total, item) =>
       total + (item.measurement && item.measurement.unit === goal.unit ? item.measurement.value : 0), 0);
@@ -913,6 +914,21 @@ export default function App() {
     setTab(n);
     setDay(today);
   };
+  // What Back closes, topmost first: dialogs, then an item's page, then any page but Today.
+  useBackLayers([
+    record && (() => setRecord(null)),
+    logAsk && (() => setLogAsk(null)),
+    habitScope && (() => setHabitScope(null)),
+    taskActions && (() => { setTaskActions(null); setSkipAsk(false); }),
+    calendarRow && (() => setCalendarOpen(null)),
+    draft && (() => setDraft(null)),
+    chooser && (() => setChooser(false)),
+    access && (() => setAccess(false)),
+    updates && (() => setUpdates(false)),
+    soundOpen && (() => setSoundOpen(false)),
+    detail && (() => setDetail(null)),
+    tab !== "Today" && (() => nav("Today")),
+  ].filter((close): close is () => void => Boolean(close)));
   const week = (
     <div className="week" aria-label="Choose a day">
       {Array.from({ length: 7 }, (_, i) => moveDay(monday, i)).map((d) => (

@@ -4,7 +4,9 @@ import { counterStep } from "@/components/goal-counters";
 import { checkInLabel } from "@/lib/check-in-labels";
 import { displayDay, displayTime, isOverdue, isTask, wantsLog, type Row } from "@/lib/habits";
 
-export type GoalProgress = { value: number; synced: boolean; steps?: number };
+export type GoalProgress = { value: number; synced: boolean; steps?: number;
+  /** The phone already counts today's steps, so adding by hand would change nothing. */
+  phoneCounts?: boolean };
 export type FollowUpSummary = { due: number; first?: { title: string; overdueDays: number } };
 
 // Reminders (did it or not), goals (an amount toward a target), learning, and what to chase today.
@@ -161,16 +163,16 @@ export function TodayView({
                 <div className="today-meta">
                   <small>{progress.synced ? "Synced from Health Connect" : left ? format(left) + " " + goal.unit + " to go" : "Goal reached"}</small>
                 </div>
-                <div className="today-actions">
+                {!progress.phoneCounts && <div className="today-actions">
                   <button type="button" className="today-btn" disabled={busy || !(row.status === "Done" && (row.measurement?.value ?? 0) > 0)}
                     aria-label={"Remove " + step + " " + goal.unit + " from " + row.title} onClick={() => onAdjust(row, -step)}>
-                    <Minus size={16} aria-hidden="true" /> {step}
+                    <Minus size={16} aria-hidden="true" /> {step.toLocaleString("en-IN")}
                   </button>
                   <button type="button" className="today-btn" data-tone="outline" disabled={busy}
                     aria-label={"Add " + step + " " + goal.unit + " to " + row.title} onClick={() => onAdjust(row, step)}>
-                    <Plus size={16} aria-hidden="true" /> {step}{/^(?:min|mins|minute|minutes)$/i.test(goal.unit) ? " min" : ""}
+                    <Plus size={16} aria-hidden="true" /> {step.toLocaleString("en-IN")}{/^(?:min|mins|minute|minutes)$/i.test(goal.unit) ? " min" : ""}
                   </button>
-                </div>
+                </div>}
               </article>
             );
           })}

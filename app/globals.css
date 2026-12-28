@@ -930,15 +930,18 @@ footer {
   flex-wrap: wrap;
 }
 .fields .interval-switch {
+  min-height: 44px;
   display: flex;
   align-items: center;
   gap: 8px;
   cursor: pointer;
 }
-.interval-switch input {
+.fields .interval-switch input {
   accent-color: var(--forest);
-  width: 18px;
-  height: 18px;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
 }
 .interval-preview,
 .interval-error {

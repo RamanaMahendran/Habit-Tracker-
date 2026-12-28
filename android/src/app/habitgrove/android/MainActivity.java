@@ -129,6 +129,14 @@ public final class MainActivity extends Activity {
         page.loadUrl(ORIGIN + (shouldOpenCheckIns(getIntent()) ? "/?view=chat" : "/"));
     }
 
+    // The page adds a history entry for each dialog or page it opens, so Back
+    // closes those first and leaves the app only from Today.
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() {
+        if (page != null && page.canGoBack()) page.goBack();
+        else super.onBackPressed();
+    }
+
     private FrameLayout createWebContainer() {
         getWindow().setDecorFitsSystemWindows(false);
         if (Build.VERSION.SDK_INT < 35) {
